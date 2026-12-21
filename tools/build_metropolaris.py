@@ -1,4 +1,4 @@
-"""Build otls/metropolaris_city_1.61.hda from src/, plus the demo HIP and published USD. Run with hython.
+"""Build otls/metropolaris_city_1.62.hda from src/, plus the demo HIP and published USD. Run with hython.
 
     hython tools/build_metropolaris.py
 """
@@ -20,8 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\",
 # otls/ beside the HIP: Houdini scans $HIP/otls on load, so the project folder can move
 # METROPOLARIS_OTLS_DIR builds into another folder (e.g. otls/h20.5 with an older Houdini) and skips the demo files
 OTLS = os.environ.get("METROPOLARIS_OTLS_DIR", "").replace("\\", "/") or ROOT + "/otls"
-HDA = OTLS + "/metropolaris_city_1.61.hda"
-ATMO_LAYER = "metropolaris::atmolayer::1.61"  # stored in HDA beside the city
+HDA = OTLS + "/metropolaris_city_1.62.hda"
+ATMO_LAYER = "metropolaris::atmolayer::1.62"  # stored in HDA beside the city
 HIP = ROOT + "/metropolaris_demo_v003.hip"
 PY = hou.scriptLanguage.Python
 
@@ -401,7 +401,25 @@ SIGNAL_LOOK = (flt("traffic_glow", "Lens Emission", 6., 0, 25, "Multiplier for t
                flt("traffic_spill", "Light Spill", 1., 0, 5, "Directional illumination from nearby active lenses in Standard. Zero leaves only material emission."),
                num("traffic_light_limit", "Max Direct Lights", 24, 0, 128, "Limit direct lights to the closest signals to the selected camera, Street camera or city center. All active lenses remain emissive."))
 LIGHTING = _lighting()
+GSPLAT = group("g_gsplat", "GSplat Generator",
+    menu("gs_mode","Representation",("mesh","hybrid"),("Mesh","Hybrid • Surface GSplats"),
+         "Mesh restores the original city. Hybrid uses the local shot cache for background buildings."),
+    txt("gs_camera","Shot Camera","/World/Camera","Upstream USD camera. Use Render & Sample for the delivery resolution."),
+    num("gs_first","First Frame",1,0,10000,"Start of the shot, inclusive."),
+    num("gs_last","Last Frame",240,0,10000,"End of the shot, inclusive. One tier for the full shot."),
+    txt("gs_mesh","Keep Mesh","","Space-separated lot IDs or district tags. Key Zones and the landmark stay mesh."),
+    txt("gs_cache","Splat Cache","$HIP/cache/gsplats","Local USD and asset manifests.",**FILE),
+    hou.ButtonParmTemplate("gs_build","Build Changed & Preview",script_callback_language=PY,
+        script_callback="hou.phm().gs_build(kwargs['node'])",
+        help="Build local surface splats for eligible buildings in Shot & Cache. No GPU training. Review in Karma XPU."),
+    off_unless(txt("gs_summary","Last Build","No cache built","Last explicit build."),"{ gs_first >= 0 }"),
+    hidden(num("gs_revision","Refresh",0,0,100000,"Refresh local manifests after a build.")),collapsed=True)
+
 NIGHT = group("g_night", "Night Mode",
+    hou.ButtonParmTemplate("night_pull","Pull Assets",script_callback_language=PY,
+        script_callback="hou.phm().night_pull(kwargs['node'])",
+        help="Analyze building USDs in Shot & Cache, convert glass textures to night atlases and switch to Night."),
+    off_unless(txt("night_summary","Last Pull","Pull deployed buildings in Shot & Cache","Asset analysis summary."),"{ night_radius >= 0 }"),
     hou.ToggleParmTemplate("night_on", "Enable Night Mode", default_value=False,
         help="Add lit rooms to deployed buildings. Use Lighting Mode > Night for a dark sky. Toggle off for the original look."),
     menu("night_mode", "Viewport", ("preview","analyze","mask","occupancy","paint"),
@@ -1082,7 +1100,7 @@ TABS = (  # 1.38: the tabs in build order; the three sections below sort them (V
                            "rebuilds the tiles. The optional Night and Dusk lamp schedule reads this mode even with Sun / Dome off."),
            off_unless(flt("window_occupancy", "Window Occupancy", .5, 0, 1, "Share of windows lit at night (Facades on), or of "
                           "window bands present (Facades off)."), "{ look_emission == 0 }"),
-           off_unless(LIGHTING, "{ lamp_master == 0 }"), NIGHT),
+           off_unless(LIGHTING, "{ lamp_master == 0 }"), NIGHT, GSPLAT),
     folder("Atmosphere", *ATMOSPHERE),  # 1.28: read by the atmosphere node only (m.atmo_only), never by generate
     hidden(folder("Rules",  # 1.18 rule presets; 1.36: retired (the tab is hidden; the parameters stay for old scenes and tools)
            menu("rules_preset", "Preset", tuple(m.RULE_PRESETS), tuple(n.replace("_", " ").title() for n in m.RULE_PRESETS),
@@ -1624,7 +1642,10 @@ sub.setParmTemplateGroup(spare)
 night = sub.createNode("pythonscript", "night_windows")
 night.setInput(0, lighting)
 night.parm("python").set("hou.pwd().parent().hdaModule().cook_night(hou.pwd())")
-over.setInput(0, night)
+gs = sub.createNode("pythonscript","shot_gsplats")
+gs.setInput(0,night)
+gs.parm("python").set("hou.pwd().parent().hdaModule().cook_gs(hou.pwd())")
+over.setInput(0, gs)
 over.parm("filepath1").setExpression('chs("../override_layer")')
 over.parm("enable1").setExpression('strlen(chs("../override_layer")) > 0')
 print("handlemissingfiles options:", over.parm("handlemissingfiles").menuItems())
@@ -1654,7 +1675,7 @@ render_switch.parm("input").setExpression('ch("../kr_enable")')
 out.setInput(0, render_switch)
 sub.layoutChildren()
 
-node = sub.createDigitalAsset(name="metropolaris::city::1.61", hda_file_name=HDA, description="Metropolaris",
+node = sub.createDigitalAsset(name="metropolaris::city::1.62", hda_file_name=HDA, description="Metropolaris",
                               min_num_inputs=0, max_num_inputs=1, ignore_external_references=True, create_backup=False)
 d = node.type().definition()
 d.setParmTemplateGroup(ptg)
@@ -1663,7 +1684,7 @@ with open(ROOT + "/src/metropolaris.py", encoding="utf-8") as fh, open(ROOT + "/
     # 1.27: the Library module rides along as a string; metropolaris.library_module() makes it its own module
     with open(ROOT + "/src/osm_import.py", encoding="utf-8") as fo:  # 1.35: the tiled-map reader (the cook and the Map window share it)
         with open(ROOT + "/src/traffic.py", encoding="utf-8") as ft, open(ROOT + "/src/crowds.py", encoding="utf-8") as fc:
-            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/night.py").read_text(encoding="utf8"))
+            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/night.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/gsplat.py").read_text(encoding="utf8"))
 d.setExtraFileOption("PythonModule/IsPython", True)
 abi = "cp%d%d" % sys.version_info[:2]
 wheel = Path(ROOT, "vendor", "shapely-2.1.2-%s-%s-win_amd64.whl" % (abi, abi)).read_bytes()

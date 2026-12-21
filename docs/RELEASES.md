@@ -3,9 +3,16 @@
 Per-release and development notes, newest first, moved out of HANDOFF.md on 16 December 2026. Add each new
 release here as one short entry: commit, tag, suites, package counts and GUI or Karma status.
 
-## Release 1.61 · Night Mode · Houdini 22
+## Release 1.62 · Night Mode and experimental Hybrid GSplats · Houdini 22
 
-Tag `v1.61` includes City and Building with the [Night Mode guide](NIGHT_MODE.md).
+Tag `v1.62` combines the Night Mode work with Pull Assets and camera-based surface splats. The original
+meshes stay available. All 21 H22 hython suites passed. In three matched Karma XPU close-up runs the median was 32.57 seconds for Mesh
+and 33.85 for Hybrid. The full aerial layout retained all 23,143 transforms on reload. Live GUI checks,
+a full aerial render and ML training remain open. Licensed case studies stay private.
+
+## 1.61 development milestone · Night Mode · Houdini 22
+
+Local commit `1369f37`, included in 1.62, contains City and Building with the [Night Mode guide](NIGHT_MODE.md).
 All 20 H22 hython suites passed. A 42-building private Manhattan study tested occupancy and the interior atlas in Karma XPU.
 Interactive brush clicks still need a live GUI check. The licensed scene stays private.
 

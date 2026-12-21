@@ -337,6 +337,7 @@ def lookdev_hud_state(node):
     look, when = node.parm("look").evalAsString(), node.parm("lamp_when").evalAsString()
     draft = bool(node.evalParm("lamp_draft"))
     sun, streets, emission = (bool(node.evalParm(k)) for k in ("look_on", "lamp_master", "look_emission"))
+    hybrid = node.parm("gs_mode") and node.parm("gs_mode").evalAsString()=="hybrid"
     return {"state": "L", "zone": None, "veg": None, "picker": None,
             "bar": [{"tool": t, "label": l, "active": t == look} for t, l in LOOKDEV_LOOKS],
             "lookdev": dict(look_on=sun, lamp_master=streets, look_emission=emission,
@@ -345,7 +346,7 @@ def lookdev_hud_state(node):
                             lamp_on=bool(node.evalParm("lamp_on")), sig_on=bool(node.evalParm("sig_on")),
                             lamp_view=bool(node.evalParm("lamp_view")), lamp_draft=draft, lamp_when=when,
                             lamp_color=tuple(node.parmTuple("lamp_color").eval())),
-            "status": "SUN / DOME %s   |   STREET LIGHTS & SIGNALS %s%s" % (
+            "status": ("GSPLATS  /  HYBRID    |    " if hybrid else "") + "SUN / DOME %s   |   STREET LIGHTS & SIGNALS %s%s" % (
                 "ON" if sun else "OFF", "ON" if streets else "OFF",
                 "   |   FAST PREVIEW - disable for final render" if draft and streets else "")}
 

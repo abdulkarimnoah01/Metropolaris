@@ -1,8 +1,22 @@
-# Metropolaris 1.61 · Houdini 22 · 21 December 2026
+# Metropolaris 1.62 · Houdini 22 · 22 December 2026
+
+## Pull Assets and experimental GSplats
+
+Use City 1.62. Begin with Lookdev → Night Mode → Pull Assets. Set the shot center and radius for the
+deployed buildings. Original textures stay intact. The button prepares the local night maps and enables
+Preview. Rebuild Hybrid from GSplat Generator after changes to source assets, shot camera, range or look.
+See `docs/NIGHT_MODE.md` in the checkout or `payload/docs/NIGHT_MODE.md` in the ZIP.
+
+The City builder embeds `src/night.py` and `src/gsplat.py`. The shot_gsplats LOP follows night_windows
+and restores the original representation on a cache miss. This version samples USD surfaces directly.
+Mesh is the default. The private close-up was slower on Hybrid. Test performance before wider use.
+Run `python tools/run_suites.py gsplats night pull_assets lighting karma building` for these features.
+Private case studies, texture caches and licensed assets stay local. Use a copy of the public aerial demo
+with City 1.62 and your own building library. The live GUI and full aerial render remain unverified.
 
 ## Night Mode
 
-Use City 1.61 and see `docs/NIGHT_MODE.md`. The Lookdev pass runs after layout and uses a shot-local
+For the original City 1.61 workflow see `docs/NIGHT_MODE.md`. The Lookdev pass runs after layout and uses a shot-local
 budget for pane detection and scheduled interiors. The builder embeds `src/night.py`. Start with a small
 radius and check the masks before painting exceptions. Keep the local analysis cache with exported shots.
 Run `python tools/run_suites.py night lighting karma` for this area. The private Manhattan night study and

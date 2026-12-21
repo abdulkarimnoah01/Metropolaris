@@ -31,7 +31,8 @@ with zipfile.ZipFile(archive) as z:
         assert z.read(payload + f) == (root / f).read_bytes(), f
         if f.startswith("h22/"):
             assert z.read(payload + "demos/" + f[4:]) == z.read(payload + f), f
-    for f in ("docs/HANDOFF.md", "docs/handoff/Manhattan_Live_143.md",
+    for f in ("src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py",
+              "docs/NIGHT_MODE.md", "docs/HANDOFF.md", "docs/handoff/Manhattan_Live_143.md",
               "h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip", "tests/validate_midtown.py",
               "src/plan_actions.py", "tests/validate_plan.py",
               "src/roadways.py", "src/roadway_hud.py", "tests/validate_roadways.py",
@@ -69,7 +70,10 @@ with zipfile.ZipFile(archive) as z:
         aerial = z.read(payload + f"h22/Manhattan/Aerial/metropolaris_manhattan_live_v{scene_version}.hip")
         assert b"$HIP/../../../otls/metropolaris_city_1.60.hda" in aerial
         assert not re.search(rb"(?i)(?:[a-z]:[/\\](?:users|assets|projects|workshop|3d)[/\\]|PRISM_?JOB)", aerial)
+    assert not any("/manhattan/night/" in name.lower() or "metropolaris_manhattan_live_v014.hip" in name.lower()
+                   for name in names)
     doc = z.read(payload + "docs/HANDOFF.md")
+    assert ("# Metropolaris " + info["version"] + " ").encode() in doc
     assert z.read(top + "HANDOFF.md") == doc.replace(b"](handoff/", b"](payload/docs/handoff/").replace(
         b"](../h22/", b"](payload/h22/").replace(b"](REFERENCE.md", b"](payload/docs/REFERENCE.md")
     assert not any({"cache", "backup", ".git", "__pycache__"} & set(f.split("/")) for f in names)

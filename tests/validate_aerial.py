@@ -14,14 +14,14 @@ scene = root / f"h22/Manhattan/Aerial/metropolaris_manhattan_live_v{version}.hip
 hou.setUpdateMode(hou.updateMode.Manual)
 hou.hipFile.load(scene.as_posix(), suppress_save_prompt=True)
 # Exercise the in-memory upgrade without touching the immutable 1.60 HIP.
-hou.hda.installFile((root/"otls/metropolaris_city_1.61.hda").as_posix(), change_oplibraries_file=False, force_use_assets=True)
+hou.hda.installFile((root/"otls/metropolaris_city_1.62.hda").as_posix(), change_oplibraries_file=False, force_use_assets=True)
 old = hou.node("/stage/Metropolaris")
 if old.type().name() == "metropolaris::city::1.60":
-    old.changeNodeType("metropolaris::city::1.61", keep_network_contents=False)
+    old.changeNodeType("metropolaris::city::1.62", keep_network_contents=False)
 hou.setUpdateMode(hou.updateMode.AutoUpdate)
 city = hou.node("/stage/Metropolaris")
-assert city.type().name() == "metropolaris::city::1.61" and city.matchesCurrentDefinition()
-assert Path(city.type().definition().libraryFilePath()).samefile(root / "otls/metropolaris_city_1.61.hda")
+assert city.type().name() == "metropolaris::city::1.62" and city.matchesCurrentDefinition()
+assert Path(city.type().definition().libraryFilePath()).samefile(root / "otls/metropolaris_city_1.62.hda")
 assert "Embedded" not in hou.hda.loadedFiles()
 assert city.userData("midtown_public") == "v007" and not city.evalParm("manhattan_kits")
 assert len(json.loads(city.evalParm("deploy_assets"))) == 46

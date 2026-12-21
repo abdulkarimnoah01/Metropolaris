@@ -20,7 +20,17 @@ life, lighting and atmosphere, planned on a map or drawn in the viewport, from a
 *Lower and mid Manhattan, 21,263 buildings, rendered in Karma from one Solaris scene.*
 *Buildings: the KitBash3D Manhattan kit (not included). The streets, parks, districts and the 36 extra buildings are generated.*
 
-## What's new in 1.61 for Houdini 22
+## What's new in 1.62 for Houdini 22
+
+With buildings deployed, choose **Lookdev → Night Mode → Pull Assets**. The node analyzes the buildings
+in the shot and creates separate emission textures. Adjust the hour or paint individual windows in **F6 → L**.
+See the [Night Mode and GSplat guide](docs/NIGHT_MODE.md) for shot coverage, local caches and camera setup.
+
+**GSplat Generator** offers an experimental Hybrid mode for background buildings in Karma XPU. Mesh remains
+the default. Three matched close-up tests gave a median of 33.85 seconds for Hybrid and 32.57 seconds for Mesh.
+Older demos keep their saved versions. Upgrade a copy to City 1.62 before trying the new tools.
+
+## Night Mode foundations in 1.61
 
 [Light windows at night](docs/NIGHT_MODE.md) with City 1.61. In **Lookdev**, choose **Night**, enable **Night Mode**
 and set a shot radius. Analyze the facades, correct masks and paint exceptions in **F6 → L**.

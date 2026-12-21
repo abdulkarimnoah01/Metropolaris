@@ -3,7 +3,9 @@
 Keep this file under 60 lines. Update it when a version is released or work starts or stops.
 
 ## Versions
-- **1.61** includes [Night Mode](NIGHT_MODE.md) in Lookdev. Both HDAs built. All 20 public suites passed. Private 42-building XPU study verified. Live GUI brush check pending.
+- **1.62** [Night Pull Assets and experimental surface GSplats](NIGHT_MODE.md). Both HDAs built. All 21 public H22 suites passed. Private Live v014 preserves all 23,143 transforms from v013. Night v004 verified in Karma XPU. Both HIPs reload with cache fallback. No live GUI check.
+- **1.61** was a local milestone. Its Night Mode work is included in 1.62.
+- City 1.61 includes [Night Mode](NIGHT_MODE.md) in Lookdev. Both HDAs built. All 20 public suites passed. Private 42-building XPU study verified. Live GUI brush check pending.
 - **1.60** for Houdini 22.0.368 includes independent lighting masters, Fast Preview, Lookdev recovery and Render & Sample.
 - Start with [Manhattan Aerial v012](../h22/Manhattan/Aerial/metropolaris_manhattan_live_v012.hip) in daylight, [Render v001](../h22/Look_Publish/metropolaris_render_v001.hip) or [Lighting v002](../h22/Look_Publish/metropolaris_lighting_v002.hip). See the [handoff](HANDOFF.md).
 - v009 keeps the bounded dusk setup. Avoid full-light v008 for editing after a reported GPU timeout. Live viewport retest pending.
@@ -14,9 +16,9 @@ Keep this file under 60 lines. Update it when a version is released or work star
   Keep workstation paths in local notes.
 
 ## In progress
-- Codex · City 1.60 release and portable Manhattan scene · 2026-12-18
 
 ## Open items
+- Surface GSplats remain opt-in. On the private close-up, three matched XPU runs gave median 33.85 s hybrid vs 32.57 s mesh while the aerial built. Trained MCMC splats, full aerial rendering and the 4K motion study remain unverified.
 - Bring the full City suite (`validate_metropolaris.py`, at 1.46 in the private master) up to date with 1.58:
   with `METROPOLARIS_TEST_SLOW=2` it stops at line 472, "ground pad not colour coded" (regression or intended).
 

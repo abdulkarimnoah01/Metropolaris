@@ -44,7 +44,7 @@ def _night_write(path, data):
     os.replace(tmp, path)
 
 
-def _night_maps(folder, ids, floors, rooms, mask):
+def _night_maps(folder, ids, floors, rooms, mask, texture):
     # A second geometry-indexed UV channel, independent of stacked day UVs.
     cols = max(1, int(math.ceil(math.sqrt(len(ids)))))
     rows = max(1, (len(ids) + cols - 1) // cols)
@@ -67,6 +67,11 @@ def _night_maps(folder, ids, floors, rooms, mask):
     light *= np.where((f > .6) & (abs(x-.5) > .16+.18*f), .24, 1.)
     light *= np.where((f < .3) & (x > .38) & (x < .58) & (y > .6), .22, 1.)
     rgb = pack(tiles(mask)*light*coverage)[:, :, None] * np.array([1., .95, .88])
+    if texture:
+        # Repack each glass UV island into its own tile. Reused day UVs can now light independently.
+        tiles_rgb = rgb.reshape(rows,cell,cols,cell,3).transpose(0,2,1,3,4)
+        for i,patch in texture.items():
+            tiles_rgb[i//cols,i%cols] *= patch
     _night_write(folder/"Emission_Base.exr", rgb)
     order = np.arange(len(ids))
     uv = np.stack((order % cols, order // cols), axis=1)[:, None, :]
@@ -122,7 +127,20 @@ def _night_baked(tris, st, regions):
     return result
 
 
-def _night_scan(stage, baked, notes):
+def _night_patch(source, coords, tri, quads):
+    # Invert the local planar chart at every atlas texel, preserving source streaks and tint.
+    x = (np.arange(12)+.5)/12
+    s,t = np.meshgrid(x,1-x)
+    a = tri[:,1:]-tri[:,:1]
+    inv = np.linalg.pinv(a)
+    offsets = np.stack([quads[:,0]-tri[:,0],quads[:,1]-quads[:,0],quads[:,3]-quads[:,0]],1)
+    chart = offsets @ inv @ (coords[:,1:]-coords[:,:1])
+    st = np.stack([np.ones_like(s),s,t],2).reshape(1,-1,3) @ chart + coords[:,:1]
+    color = _gs_texture(source,st.reshape(-1,2)).reshape(len(quads),12,12,-1)
+    return np.clip(.64+.36*color/np.maximum(.025,color.mean((1,2,3),keepdims=True)),.55,1.55).astype(np.float32)
+
+
+def _night_scan(stage, baked, notes, texture):
     cards, confidence = [], []
     for p in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies()):
         if not p.IsA(UsdGeom.Mesh) or UsdGeom.Imageable(p).ComputePurpose() == "proxy":
@@ -148,6 +166,8 @@ def _night_scan(stage, baked, notes):
                 continue
             glass = re.search("glass|window|glaz|pane_", label)
             regions = []
+            source = None
+            coords = None
             if not glass and not (baked and mat and uv and re.search("facade|wall|building", label)):
                 continue
             if mat:
@@ -157,6 +177,8 @@ def _night_scan(stage, baked, notes):
                         continue
                     if not f.resolvedPath:
                         notes.add("Missing texture " + os.path.basename(f.path))
+                    elif glass and re.search("basecolor|base_color|diffuse|albedo", (sh.GetName()+f.path).lower()):
+                        source = f.resolvedPath
                     elif not glass and "emiss" in f.path.lower():
                         regions = _night_regions(f.resolvedPath)
             if not glass and not regions:
@@ -188,6 +210,7 @@ def _night_scan(stage, baked, notes):
             # Test the outward side of thick glass to avoid doubling front/back panes.
             if mesh.GetOrientationAttr().Get() == "leftHanded":
                 normal *= -1
+            front = ((tri[ok,0]-mid)*normal[ok]).sum(1)>0
             ok &= ((tri[:,0]-mid)*normal).sum(1) > 0
             t, n = tri[ok], normal[ok]
             n[:,1] = 0
@@ -200,6 +223,12 @@ def _night_scan(stage, baked, notes):
             center[:,1] = (t[:,:,1].min(1)+t[:,:,1].max(1))*.5
             dx, dy = right*w[:,None]*.5, h[:,None]*np.array([0.,.5,0.])
             q = np.stack([center-dx-dy,center+dx-dy,center+dx+dy,center-dx+dy],1)[good]
+            if source and coords is not None and len(q):
+                try:
+                    samples = _night_patch(source,coords[front][good], t[good], q)
+                    texture.update(enumerate(samples,len(cards)))
+                except (IOError,ValueError,RuntimeError) as exc:
+                    notes.add("Glass texture fallback: "+str(exc))
             cards.extend(q)
             confidence.extend([True]*len(q))
     if not cards:
@@ -208,6 +237,11 @@ def _night_scan(stage, baked, notes):
     c = q.mean(1)
     _, pick = np.unique(np.round(np.c_[c, np.ptp(q, axis=1)], 2),axis=0,return_index=True)
     q = q[pick]
+    patches = {i:texture[j] for i,j in enumerate(pick) if j in texture}
+    texture.clear()
+    texture.update(patches)
+    if patches:
+        notes.add("Source glass texture converted for %d panes" % len(patches))
     n = np.cross(q[:,1]-q[:,0], q[:,3]-q[:,0])
     n *= np.where((q.mean(1)*n).sum(1)<0,-1,1)[:,None]
     q += .018*(n/np.maximum(np.linalg.norm(n,axis=1)[:,None],1.e-8))[:,None]
@@ -222,7 +256,7 @@ def _night_signature(path):
 def night_cache(path, root, baked=True, edits=None):
     """Manifest checks include referenced meshes, shader libraries and texture files."""
     edits = edits or {}
-    key = hashlib.sha256(json.dumps([6, path, baked, edits], sort_keys=True).encode()).hexdigest()[:20]
+    key = hashlib.sha256(json.dumps([7, path, baked, edits], sort_keys=True).encode()).hexdigest()[:20]
     folder = _NightPath(root)/key
     data = folder/"panes.npz"
     files = ("Window_Mask","Window_ID","Floor_ID","Room_ID","Interior_Variation","Emission_Base")
@@ -236,7 +270,8 @@ def night_cache(path, root, baked=True, edits=None):
             pass
     stage = Usd.Stage.Open(path)
     notes = set()
-    q, sure = _night_scan(stage, baked, notes)
+    texture = {}
+    q, sure = _night_scan(stage, baked, notes, texture)
     ids = np.arange(1, len(q)+1, dtype=np.int32)
     c = q.mean(1)
     floor = np.floor(c[:,1]/3.35).astype(np.int32)+1
@@ -249,7 +284,7 @@ def night_cache(path, root, baked=True, edits=None):
             q[i] = c[i]+(q[i]-c[i])*np.clip(edit.get("scale",1.),.5,1.35)
             sure[i] = True
     folder.mkdir(parents=True, exist_ok=True)
-    uv = _night_maps(folder, ids, floor, room, mask)
+    uv = _night_maps(folder, ids, floor, room, mask, texture)
     paths = {l.realPath for l in stage.GetUsedLayers() if l.realPath}
     for p in stage.Traverse():
         if p.IsA(UsdShade.Shader):

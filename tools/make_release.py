@@ -51,6 +51,12 @@ def payload_files():
 
 
 def notes():
+    if version() == "1.62":
+        return ["City and Building 1.62 for Houdini 22 include Night Mode, editable masks, occupancy schedules and live window painting.",
+                "Lookdev > Night Mode > Pull Assets analyzes deployed buildings and creates separate emission maps without editing source textures.",
+                "Experimental Hybrid GSplats share surface samples across background buildings. Missing or stale caches fall back to mesh.",
+                "Mesh remains the default. Hybrid was about 4% slower in a three-run close-up test. This build uses surface sampling without ML training.",
+                "Includes the updated handoff, guides, sources and tests. Licensed assets, private Manhattan scenes and local caches are excluded."]
     if version() == "1.61":
         return ["Night Mode adds window analysis, editable masks and scheduled occupancy to Lookdev.",
                 "Paint exceptions by window, floor or building. Share interior textures and limit the work by radius and building count.",
@@ -81,7 +87,7 @@ def build(out, allow_dirty=False, ver=None):
     """Write the zip and version.json into `out`; returns (zip path, manifest)."""
     ver = ver or version()
     files = payload_files()
-    required = {"src/night.py", "tests/validate_night.py", "docs/NIGHT_MODE.md",
+    required = {"src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py", "docs/NIGHT_MODE.md",
                 "src/city_paving.py", "src/city_paving_plan.py", "tests/validate_paving.py",
                 "vendor/LICENSE.txt", "vendor/LICENSE_GEOS", "vendor/LICENSE_win32",
                 "h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip", "docs/HANDOFF.md"}
