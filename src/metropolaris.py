@@ -1889,10 +1889,16 @@ def _promenade(rings, P, gy=None, roads=()):
     (roads: features with 3D pts and width). Each ring has its own random stream. Items: (id, kind, (x, y, z), yaw,
     scale), as _street_scatter's."""
     out, sp = [], max(5.0, float(P["promenade_spacing"]))
-    segs = [((a[0], a[2]), (b[0], b[2]), g["width"] / 2 + 1.0) for g in roads for a, b in zip(g["pts"], g["pts"][1:])]
+    segs = {}  # street segments on a 50 m grid, padded by their reach, so a point looks in one cell (1.63)
+    for g in roads:
+        r = g["width"] / 2 + 1.0
+        for a, b in zip(g["pts"], g["pts"][1:]):
+            for i in range(math.floor((min(a[0], b[0]) - r) / 50), math.floor((max(a[0], b[0]) + r) / 50) + 1):
+                for j in range(math.floor((min(a[2], b[2]) - r) / 50), math.floor((max(a[2], b[2]) + r) / 50) + 1):
+                    segs.setdefault((i, j), []).append(((a[0], a[2]), (b[0], b[2]), r))
 
     def free(q):
-        return not any(_seg_dist(q, a, b) < r for a, b, r in segs)
+        return not any(_seg_dist(q, a, b) < r for a, b, r in segs.get((math.floor(q[0] / 50), math.floor(q[1] / 50)), ()))
 
     def put(iid, kind, x, z, yaw, scale=(1, 1, 1)):
         if free((x, z)):
@@ -1984,11 +1990,13 @@ def _paint_stripes(sid, at, yaw_of, s0, s1, j0, j1, w, sw, layout):
     return out
 
 
-def _street_scatter(spans, P, zone_at, choice, gy=None, direct_trees=False):
+def _street_scatter(spans, P, zone_at, choice, gy=None, direct_trees=False, memo=None):
     """Street-level layers from street spans: sidewalks, markings, lights, furniture, trees, vehicles, people.
-    Everything is placed relative to the span (curb offsets, junction clearances) and the area type on each side."""
-    out = {k: [] for k in ("sidewalks", "paint", "lights", "furniture", "trees", "vehicles", "people",
-                           "roaddetail", "utilities", "signals", "cables", "weathering", "micro")}
+    Everything is placed relative to the span (curb offsets, junction clearances) and the area type on each side.
+    memo (1.63): the spans of the last call by everything they are made from; a span that is unchanged keeps its items."""
+    total = {k: [] for k in ("sidewalks", "paint", "lights", "furniture", "trees", "vehicles", "people",
+                             "roaddetail", "utilities", "signals", "cables", "weathering", "micro")}
+    seen = {}
     age = P["weather_amount"] * REGIONS[P["region"]].get("age", 1.0)
     overhead = "overhead" in REGIONS[P["region"]].get("extras", ())
     segs = {}  # ground street segments bucketed on a 50 m grid
@@ -1997,6 +2005,7 @@ def _street_scatter(spans, P, zone_at, choice, gy=None, direct_trees=False):
             for i in range(math.floor((min(a[0], b[0]) - 10) / 50), math.floor((max(a[0], b[0]) + 10) / 50) + 1):  # padded:
                 for j in range(math.floor((min(a[2], b[2]) - 10) / 50), math.floor((max(a[2], b[2]) + 10) / 50) + 1):  # one-cell lookup
                     segs.setdefault((i, j), []).append(((a[0], a[2]), (b[0], b[2]), g))
+    near = {c: tuple((a, b, g["width"], g["id"]) for a, b, g in v) for c, v in segs.items()}
 
     def in_road(q, own):
         return any(g is not own and _seg_dist(q, a, b) < g["width"] / 2 + .3
@@ -2026,6 +2035,17 @@ def _street_scatter(spans, P, zone_at, choice, gy=None, direct_trees=False):
         main = g["props"].get("class") in ("primary", "motorway", "trunk") or w >= 12
         layout = road_lanes(g)
         back, forward, pitch, split, parking = layout
+        run = [_at(g["pts"], cum, s)[0] for s in (s0, s1)] + [(q[0], q[2]) for q, s in zip(g["pts"], cum) if s0 < s < s1]
+        x0, z0, x1, z1 = (math.floor((op(q[i] for q in run) + pad) / 50) for op, pad in ((min, -w / 2 - sw - 8), (max, w / 2 + sw + 8))
+                          for i in (0, 1))
+        key = (sid, tuple(map(tuple, g["pts"])), w, main, layout, s0, s1, j0, j1, zone[1], zone[-1],
+               tuple(near.get((i, j)) for i in range(x0, x1 + 1) for j in range(z0, z1 + 1)))
+        out = seen[key] = memo.get(key) if memo else None
+        if out:
+            for layer, items in out.items():
+                total[layer] += items
+            continue
+        out = seen[key] = {k: [] for k in total}
         sidewalk_start = {layer: len(out[layer]) for layer in ("people", "lights", "furniture", "trees")}
         if P["lay_roads"]:
             if sw > 0:
@@ -2186,8 +2206,13 @@ def _street_scatter(spans, P, zone_at, choice, gy=None, direct_trees=False):
         for layer, start in sidewalk_start.items():
             out[layer][start:] = [item for item in out[layer][start:]
                                   if not in_road(item[2][::2], g) and not off_curb(item[2][::2], g, w / 2 - .04)]
-    vary_scatter(out, P)  # 1.33 Variation: scale and rotation of the Randomize-d groups, after every other layer drew its own stream
-    return out
+        for layer, items in out.items():
+            total[layer] += items
+    if memo is not None:
+        memo.clear()
+        memo.update(seen)
+    vary_scatter(total, P)  # 1.33 Variation: scale and rotation of the Randomize-d groups, after every other layer drew its own stream
+    return total
 
 
 def _facade(l, S, rng, out, xf, yaw, es, occupancy, detail, seed, extras=()):
@@ -4273,6 +4298,11 @@ RELAY_CELL = 4.0  # metres: the raster the closed blocks are found on
 RELAY_BAND_ROWS = 2  # rows each side of a road that closes no block
 RELAY_MAX_ROWS = 40  # rows a closed block fills inward at most
 RELAY_HOT = .15  # a block re-lays whole when closing roads make up this share of its edge (else: a band)
+
+
+def _plain_streets(lines):
+    """1.63: the lines without the overlay roads, streets as they were before ramps added vertices to them."""
+    return [dict(g, pts=g["base"]) if "base" in g else g for g in lines if not g.get("rw")]
 
 
 def _ground_roads(lines):
@@ -8864,13 +8894,20 @@ def lots_off_roads(lots, roads, step=4.0, slack=.5):
     B = np.array([s[1] for s in seg])
     H = np.array([s[2] for s in seg])
     lo, hi = np.minimum(A, B) - H[:, None], np.maximum(A, B) + H[:, None]
+    grid = {}  # segments on a 100 m grid (1.63)
+    for i, (x0, z0, x1, z1) in enumerate(np.floor(np.hstack((lo, hi)) / 100).astype(int).tolist()):
+        for gx in range(x0, x1 + 1):
+            for gz in range(z0, z1 + 1):
+                grid.setdefault((gx, gz), []).append(i)
     out, trimmed, dropped = [], 0, 0
     for l in lots:
         if l.get("pinned") or "poly" in l or "t" not in l:
             out.append(l)
             continue
         c, r = np.asarray(l["c"], float), math.hypot(l["w"], l["d"]) / 2
-        k = np.nonzero(np.all(lo <= c + r, 1) & np.all(hi >= c - r, 1))[0]
+        x0, z0, x1, z1 = (math.floor(v / 100) for v in (c[0] - r, c[1] - r, c[0] + r, c[1] + r))
+        k = np.array(sorted({i for gx in range(x0, x1 + 1) for gz in range(z0, z1 + 1) for i in grid.get((gx, gz), ())}), int)
+        k = k[((lo[k] <= c + r) & (hi[k] >= c - r)).all(1)]
         if not len(k):
             out.append(l)
             continue
@@ -9390,6 +9427,8 @@ def build(stage, feats, P):
             if f["kind"]=="road":
                 f["profile_y"] = [p[1] for p in pts]
             f["pts"] = [(x, y + gy(x, z), z) for x, y, z in pts]
+            if "base" in f:
+                f["base"] = [(x, y + gy(x, z), z) for x, y, z in (f["base"] if f["elevated"] else _densify3(f["base"], 10.0))]
     if routes:
         by_road = {g["id"]:g for g in lines}
         for g in routes:
@@ -9438,7 +9477,7 @@ def build(stage, feats, P):
         k = float(np.max(np.exp(-(np.hypot(x - AN[:, 0], z - AN[:, 1]) / AN[:, 3]) ** 2) * AN[:, 2]))
         return minh + max(k, 0.0) * (.55 + .45 * _rand(P["seed_massing"], sid))
 
-    lots = flots if flots is not None else _place_lots([g for g in lines if not g.get("rw")], bounds, blockers, P) if P["infill"] else []
+    lots = flots if flots is not None else _place_lots(_plain_streets(lines), bounds, blockers, P) if P["infill"] else []
     if flots is None and lots and (A["site"].get("lakes") or A["site"].get("parks")):  # 1.32 a converted city: lakes and parks drawn on it take their lots
         lots = [l for l, w in zip(lots, _open_hits(A["site"], [l["box"] for l in lots], P["sidewalk"])) if not w]
     zlots = lots  # 1.34: the lots that decide how the city is zoned: the frozen ones, as before the boundary grew or a cut
@@ -9497,7 +9536,7 @@ def build(stage, feats, P):
 
     blocks, bzone, bgrid, bbb = [], {}, {}, []
     if zoning:
-        ground_roads = [g for g in lines if g["kind"] == "road" and not g["elevated"] and not g.get("rw")]
+        ground_roads = _ground_roads(_plain_streets(lines))
         blocks = _blocks(ground_roads) if ground_roads else []
         bbb = [(min(q[0] for q in b[1]), min(q[1] for q in b[1]), max(q[0] for q in b[1]), max(q[1] for q in b[1])) for b in blocks]
         for bi, (bid, ring, _) in enumerate(blocks):
@@ -9533,6 +9572,8 @@ def build(stage, feats, P):
     by_block = bool(blocks) and (inside >= .9 * len(zlots) if zlots else True)
     cutst = [r for r in A["site"].get("cuts", ()) if r.get("streets")]
     if cutst:  # 1.34 Cut with Also Cut Streets: the streets inside go, clipped last so the lots and the zoning outside the cut stay put
+        for g in lines:
+            g.pop("base", None)
         lines = _cut_roads(lines, cutst)
 
     def akey(c):  # the authored cell of a lot centre
@@ -9558,9 +9599,11 @@ def build(stage, feats, P):
     pzones = A["parcel_zones"]
     profiles = {k:{p:v for p,v in rule.items() if p not in ("name", "color")}
                 for k,rule in plan_types(A).items()}
-    background = authored_dump(dict(A, parcel_zones={}, zone_types={}, development={}, variations={}))
+    # 1.63: roads are not in the key. They reach a lot through its placement and zone, which its token holds.
+    background = authored_dump(dict(A, parcel_zones={}, zone_types={}, development={}, variations={}, roads=[]))
     base_key = (root, repr(sorted((k, v) for k, v in P.items() if k != "authored" and k not in LOOK_ONLY
-                                 and k not in OPTIMIZE_ONLY and not atmo_only(k))), background, bfp, repr([dict(f,rw=None) if f.get("rw") else f for f in F]))
+                                 and k not in OPTIMIZE_ONLY and not atmo_only(k))), background, repr((AN.tolist(), ctr[::2], radius)),
+                repr([f for f in F if f["kind"] not in ("road", "rail", "walkway")]))
     prior_mass = _LOT_CACHE.get("massing", {}) if _LOT_CACHE.get("plan_key") == base_key else {}
     next_mass, parcels, preview_rules = {}, {}, {}
     protected = edited_ids(A) | skip | {h["id"] for h in P["heroes"]}
@@ -9618,7 +9661,7 @@ def build(stage, feats, P):
             zone_counts[z] = zone_counts.get(z, 0) + 1
             dev = development.get(pid, {})
             var = variations.get(l0["id"], {}) if not lk else {}
-            token = (label, z, rule, dev, var, l0["c"], l0["w"], l0["d"], l0["t"])
+            token = (label, z, rule, dev, var, l0)
             hit = prior_mass.get(l0["id"])
             if hit and hit[0] == token:
                 next_mass[l0["id"]] = hit
@@ -9741,7 +9784,7 @@ def build(stage, feats, P):
                             < g["width"] / 2 + min(p["w"], p["d"]) / 2 for g in gr)]
     global ROAD_TRIM
     # No generated buildings through the structure. Keep pins, overrides and hero placements.
-    ordinary = [g for g in _ground_roads(lines) if not g.get("rw")]
+    ordinary = _ground_roads(_plain_streets(lines))
     lots, *ROAD_TRIM = lots_off_roads(lots, ordinary)  # 1.56: no lot under a street (trimmed, dropped kept for checks)
     if routes:
         free_lots = [l for l in lots if l["id"] not in protected]
@@ -10050,9 +10093,7 @@ def build(stage, feats, P):
     specs.update({m["name"]: m for m in list(P["props_lib"]) + list(P["roof_lib"]) + [m for ms_ in P["street_lib"].values() for m in ms_]})
     layer_models, palettes = scatter_overrides(P, specs)
     _LOT_CACHE["model_files"] = {k_: s_["file"] for k_, s_ in specs.items() if isinstance(s_, dict) and s_.get("file")}  # 1.37 Inspect
-    skey = ("street", repr([(g["id"],rw_lane_key(g),g.get("ports")) for g in routes]), (urban[1], P["osm_industry"]) if urban else None,
-            tuple(sorted(palettes.items())), tuple((g["id"], tuple(g["pts"]), g["width"], road_lanes(g) if g["kind"] == "road" else ())
-                            for g in lines),
+    street_opts = ((urban[1], P["osm_industry"]) if urban else None, bool(palettes.get("trees")),
             tuple(P[k] for k in ("sidewalk", "seed_dressing", "lay_roads", "view_paint", "lay_lights", "lay_furniture", "lay_trees",
                                  "lay_vehicles", "lay_people", "dens_vehicles", "dens_people", "dens_trees", "dens_furniture",
                                  "light_spacing", "zone_mode", "seed_zone", "core_size", "suburb_ring", "farm_ring",
@@ -10064,12 +10105,22 @@ def build(stage, feats, P):
             tuple(sorted(choice.items(), key=str)),
             repr([(f["id"], f["ring"]) for f in polys if f["kind"] == "water"]) if P["lay_promenade"] else None,
             bool(zoning), len(painted), tuple(sorted(A["ground"].items())))  # 1.19: street life stands on the sculpted ground
+    as_key = lambda gs: tuple((g["id"], tuple(g["pts"]), g["width"], road_lanes(g) if g["kind"] == "road" else ()) for g in gs)
+    skey = ("street", repr([(g["id"],rw_lane_key(g),g.get("ports")) for g in routes]), tuple(sorted(palettes.items())), as_key(lines), street_opts)
     if _LOT_CACHE.get("skey") == skey:
         street = _LOT_CACHE["street"]
     else:
-        street = _street_scatter(_road_spans(lines, P["sidewalk"]), P, zone_of if zoning else None, choice, gy,
-                                 direct_trees=bool(palettes.get("trees")))
+        plain = _plain_streets(lines)
+        plain_key = (street_opts, as_key(plain), ctr[::2], radius, by_block)  # the extent moves the zone rings
+        if _LOT_CACHE.get("plain_key") != plain_key:  # 1.63: an overlay road leaves the dressing of the streets as it is
+            if _LOT_CACHE.get("span_opts") != street_opts:
+                _LOT_CACHE.update(span_opts=street_opts, spans={})
+            _LOT_CACHE.update(plain_key=plain_key, plain_street=_street_scatter(
+                _road_spans(plain, P["sidewalk"]), P, zone_of if zoning else None, choice, gy,
+                direct_trees=bool(palettes.get("trees")), memo=_LOT_CACHE["spans"]))
+        street = dict(_LOT_CACHE["plain_street"])
         if routes:
+            street["vehicles"] = list(street["vehicles"])
             rw_vehicles(street,routes,P,choice)
         if P["lay_promenade"]:  # 1.23 11 Dress
             street["promenade"] = _promenade([(f["id"], f["ring"]) for f in polys if f["kind"] == "water"], P, gy,
@@ -10189,7 +10240,12 @@ def build(stage, feats, P):
             entry = parcels[pid]
             z = _plan_family(profiles[label], pid, zs)
             tiles.setdefault(tile_of([entry["c"]]), {}).setdefault("plan_pads", {}).setdefault(z, []).append(entry["ring"])
-    local_key = (base_key, tile_key[1:])
+    # 1.63: a tile is rebuilt when what it holds changes (tile_signature), so roads are not in this key, except where a
+    # tile reads them from outside: the zone colours of draped ground, and the corner lots of palettes.
+    local_key = (base_key, P["look"] == "plan", None if lod is None else tuple(lod), cam_eye, root,
+                 (bfp, repr(blk_zone) if by_block else None, as_key(_plain_streets(lines)) if urban else None)
+                 if hfun and zoning and flots is None else None,
+                 as_key(_ground_roads(lines)) if P["deploy"] == "off" and A.get("palettes") else None)
     local = not reuse and _TILE_CACHE.get("local_key") == local_key
     previous = _TILE_CACHE.get("records", {}) if local else {}
     records, rebuilt = {}, []
@@ -10198,15 +10254,25 @@ def build(stage, feats, P):
         # A full tile copy includes its static children. Don't lay old static
         # specs over the result or classify a new vegetation layer as static.
         static_hit = False
+    street_spans = {}  # 1.35: ground street id -> {stretch: span}; None -> {id: cut vertices}
+    if not reuse:
+        cuts_ = street_spans[None] = {}
+        for sp_ in _road_spans(lines, P["sidewalk"], cuts_) if P["lay_roads"] else ():
+            street_spans.setdefault(sp_[0]["id"], {})[sp_[1]] = sp_
+
     def tile_signature(t, coord):
-        return (tuple((l["id"], l.get("plan_type"), l.get("zone"), l["w"], l["d"], l["h"], l["c"], l.get("fam"), l.get("style"), l.get("reseed"))
-                      for l in t.get("lots", ())),
-                tuple((l["id"], l.get("zone"), l["c"], l["w"], l["d"]) for l in t.get("parks", ())),
-                tuple(l["id"] for l in t.get("substations", ())),
-                tuple(pid for pid, pr in t.get("parkparcels", ())), repr(t.get("plan_pads")),
-                tuple((k, repr(v)) for k, v in street_tiles.get(coord, {}).items() if k.startswith(("veg:", "kz:"))),
-                tuple((k, repr(profiles.get(k))) for k in sorted({l["plan_type"] for l in t.get("lots", ()) if l.get("plan_type")})))
-    street_spans = {}  # 1.35: ground street id -> {stretch: span}; None -> {id: cut vertices}; made at the first street ribbon
+        """Everything the tile is made from, compared by content with the last build (1.63: its streets and dressing too)."""
+        own = [g for g in t.get("lines", ()) if not g.get("rw")]
+        over = lambda a, b, pad=0.0: a[0] < b[2] + pad and a[2] > b[0] - pad and a[1] < b[3] + pad and a[3] > b[1] - pad
+        bb = lambda pts: (min(q[0] for q in pts), min(q[2] for q in pts), max(q[0] for q in pts), max(q[2] for q in pts))
+        rect = (coord[0] * size, -(coord[1] + 1) * size, (coord[0] + 1) * size, -coord[1] * size)
+        decks = [bb(g["pts"]) for g in own if g["elevated"]]
+        return (dict(t, lines=own), street_tiles.get(coord) or {}, [FPLOTS.get(f["id"]) for f in t.get("polys", ())],
+                [(street_spans[None].get(g["id"]), {n: s_[1:] for n, s_ in street_spans.get(g["id"], {}).items()}) for g in own],
+                [(g["pts"], g["width"], g["profile_y"], g["rw"]["options"]["bank"]) for g in routes
+                 if over(bb(g["pts"]), rect, g["width"] / 2 + 9)] if hfun else None,  # rw_grade_ground cuts and fills the tile
+                [(g["pts"], g["width"]) for g, *b in ground_bb if any(over(b, d) for d in decks)],  # no pillar stands in these
+                {k: repr(profiles.get(k)) for k in {l["plan_type"] for l in t.get("lots", ()) if l.get("plan_type")}})
     atmo_lots, atmo_roof = [], []  # 1.28: buildings and rooftop units the atmosphere sources come from
     picks = {}  # 1.23 Populate: lot id -> (asset, source, palette key, no fit, reasons); explain_lot reads it
     if reuse:
@@ -10402,11 +10468,6 @@ def build(stage, feats, P):
             tag(rp := _mesh(stage, path, *_ribbon([(x, y + lift, z) for x, y, z in f["pts"]], f["width"], thick, drape)), f,
                 kind=f["kind"], width=f["width"], widthSource=f["wsrc"], ownerTile=name)
             if scope == "Streets":  # 1.35: the road material paints the lane lines, crosswalks and arrows from these
-                if not street_spans:
-                    cuts_ = {}
-                    for sp_ in _road_spans(lines, P["sidewalk"], cuts_) if P["lay_roads"] else ():
-                        street_spans.setdefault(sp_[0]["id"], {})[sp_[1]] = sp_
-                    street_spans[None] = cuts_
                 _street_primvars(rp, f, street_spans[None].get(f["id"], [0, len(f["pts"]) - 1]), street_spans.get(f["id"], {}))
             if scope == "Rail" and P["lay_rails"]:  # 1.37: the ribbon is the ballast bed; two rails on it, sleepers every rail_spacing m
                 bind(path, "ballast")
@@ -13093,33 +13154,60 @@ def author_far(stage, root, folder, far, P):
     FAR_STATS["author_s"] = time.perf_counter() - t0
 
 
-def plan_worker(city, section, request):
+_PAVE_CELLS = collections.OrderedDict()  # 1.63: planned paving cells of large cities, by content (city_paving.py)
+_WORKER_DIRS = {}
+
+
+def _worker_dir(city):
+    """The planner runtime, unpacked once per Houdini session."""
+    import atexit
     import base64
     import io
-    import subprocess
-    import sys
+    import shutil
     import tempfile
     import zipfile
-    import hou
     from pathlib import Path
-    # Never load GEOS into Houdini or import from the user's Python environment.
-    sections = city.type().definition().sections()
-    abi = "python%d%d" % sys.version_info[:2]
-    python = Path(hou.getenv("HFS"), abi, "python.exe")
-    with tempfile.TemporaryDirectory(prefix="metro_plan_") as tmp:
-        wheel = base64.b64decode(sections["PavingRuntime"].contents())
-        with zipfile.ZipFile(io.BytesIO(wheel)) as archive:
+    d = city.type().definition()
+    key = (d.libraryFilePath(), d.modificationTime())
+    if key not in _WORKER_DIRS or not Path(_WORKER_DIRS[key]).is_dir():
+        tmp = tempfile.mkdtemp(prefix="metro_plan_")
+        atexit.register(shutil.rmtree, tmp, True)
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(d.sections()["PavingRuntime"].contents()))) as archive:
             archive.extractall(tmp)
-        script = Path(tmp, "plan.py")
-        script.write_text(sections[section].contents(), encoding="utf8")
-        cmd = [str(python), "-I", "-B", "-c",
-               "import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_path(sys.argv[2],run_name='__main__')",
-               tmp, str(script)]
+        for name in ("PavingPlanner.py", "OSMPlanner.py"):
+            Path(tmp, name).write_text(d.sections()[name].contents(), encoding="utf8")
+        _WORKER_DIRS[key] = tmp
+    return _WORKER_DIRS[key]
+
+
+def plan_workers(city, section, requests):
+    """Run a planner script on each request (bytes), several at once. Never load GEOS into Houdini or import from the
+    user's Python environment."""
+    import subprocess
+    import sys
+    import hou
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    python = Path(hou.getenv("HFS"), "python%d%d" % sys.version_info[:2], "python.exe")
+    tmp = _worker_dir(city)
+    cmd = [str(python), "-I", "-B", "-c",
+           "import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_path(sys.argv[2],run_name='__main__')",
+           tmp, str(Path(tmp, section))]
+
+    def run(request):
         process = subprocess.run(cmd, input=request, capture_output=True, timeout=180,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if process.returncode:
             raise RuntimeError(process.stderr.decode(errors="replace")[-900:])
         return process.stdout
+    if len(requests) == 1:
+        return [run(requests[0])]
+    with ThreadPoolExecutor(len(requests)) as pool:
+        return list(pool.map(run, requests))
+
+
+def plan_worker(city, section, request):
+    return plan_workers(city, section, [request])[0]
 
 
 def adapt_import(lop, features, P, meta=None):

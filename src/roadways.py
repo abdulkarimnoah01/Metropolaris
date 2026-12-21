@@ -369,6 +369,8 @@ def rw_resolve(lines):
         for _,(k,p) in sorted(values.items(),reverse=True):
             if min(math.dist(p[:2],q[:2]) for q in pts[k:k+2])>.001:
                 pts.insert(k+1,p)
+        if not by[rid].get("rw"):
+            by[rid]["base"] = by[rid]["pts"]  # lots and street dressing follow the street as it was: a ramp moves none of them
         by[rid]["pts"] = [(x,y,z) for x,z,y in pts]
 
 

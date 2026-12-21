@@ -6,7 +6,7 @@ import hou
 from pxr import Usd,UsdGeom,UsdRender,UsdLux,UsdUtils,Gf,Sdf,Vt
 root=Path(__file__).resolve().parents[1]
 scene=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip'
-version=os.getenv("METROPOLARIS_CITY_VERSION", "1.62")
+version=os.getenv("METROPOLARIS_CITY_VERSION", "1.63")
 city_type=f'metropolaris::city::{version}'
 hou.hda.installFile(str(root/'otls'/f'metropolaris_city_{version}.hda'),change_oplibraries_file=False,force_use_assets=True)
 hou.hipFile.load(scene.as_posix(),suppress_save_prompt=True)
@@ -39,9 +39,10 @@ for k in ('Merged/Vehicles','Crowds/Pedestrians','Merged/Paint_proxy','Traffic/L
         assert close.any() and pi.ComputePurpose()=='proxy'
 assert s.GetPrimAtPath('/World/Cameras/Fifth_34th')
 for name,purpose in [('Proxy','proxy'),('Stonework','render')]:
-    m=UsdGeom.Mesh.Get(s,base+'SidewalkKit/'+name)
-    print(name,len(m.GetFaceVertexCountsAttr().Get()))
-    assert m.ComputePurpose()==purpose and len(m.GetPointsAttr().Get())>1000
+    # 1.63: the stonework of a large city is one mesh per paving cell.
+    parts=[UsdGeom.Mesh(p) for p in Usd.PrimRange(s.GetPrimAtPath(base+'SidewalkKit/'+name)) if p.IsA(UsdGeom.Mesh)]
+    print(name,sum(len(m.GetFaceVertexCountsAttr().Get()) for m in parts))
+    assert parts and all(m.ComputePurpose()==purpose for m in parts) and sum(len(m.GetPointsAttr().Get()) for m in parts)>1000
 gen=n.node('generate')
 before=gen.cookCount(),walk.cookCount()
 start=time.monotonic()

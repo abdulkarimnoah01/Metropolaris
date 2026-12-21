@@ -16,6 +16,7 @@ Keep this file under 60 lines. Update it when a version is released or work star
   Keep workstation paths in local notes.
 
 ## In progress
+- Claude · City 1.63 performance and 3D road tool ([design](superpowers/specs/2026-12-22-road-tool-1.63-design.md)): src/, builders, road suites · 2026-12-22
 
 ## Open items
 - Surface GSplats remain opt-in. On the private close-up, three matched XPU runs gave median 33.85 s hybrid vs 32.57 s mesh while the aerial built. Trained MCMC splats, full aerial rendering and the 4K motion study remain unverified.

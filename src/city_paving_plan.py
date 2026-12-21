@@ -18,14 +18,35 @@ def unit(a, b):
 
 def triangles(shape):
     faces = geo.constrained_delaunay_triangles(shape)
-    return geo.get_coordinates(faces).reshape(-1,4,2)[:,:3].tolist()
+    return geo.get_coordinates(faces).reshape(-1,4,2)[:,:3]
 
 
 def polygons(shape):
     return [p for p in geo.get_parts(shape) if p.geom_type == 'Polygon' and p.area > .001]
 
 
-def plan(roads, width, bounds=None, imported=False, exclusion=()):
+def rims(shape, cell=None):
+    """Outline of each polygon, open where a cell of a large city cuts it (the neighbour cell carries on there)."""
+    out = []
+    for p in polygons(shape):
+        for ring in (p.exterior,*p.interiors):
+            points = list(ring.coords)
+            line = points[:1]
+            for a,b in zip(points,points[1:]):
+                if cell and any(abs(a[k%2]-v) < .002 and abs(b[k%2]-v) < .002 for k,v in enumerate(cell)):
+                    if len(line) > 1:
+                        out.append(line)
+                    line = [b]
+                else:
+                    line.append(b)
+            if len(line) > 1:
+                out.append(line)
+    return out
+
+
+def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
+    def owned(p):
+        return not cell or cell[0] <= p[0] < cell[2] and cell[1] <= p[1] < cell[3]
     # Union the two actual edges of each Solaris ribbon. This also splits crossings
     # without shared centreline vertices and keeps island holes on closed paths.
     strips = []
@@ -61,6 +82,8 @@ def plan(roads, width, bounds=None, imported=False, exclusion=()):
         mask = geo.union_all([geo.LineString([(x,z),(u,v)]).buffer(r+.2,quad_segs=3)
                               for x,z,u,v,r in exclusion],grid_size=.001)
         pavement = pavement.difference(mask)
+    if cell:
+        pavement = pavement.intersection(geo.box(*cell))
     surround = geo.Polygon()
     if bounds:
         area = geo.box(*bounds)
@@ -116,7 +139,7 @@ def plan(roads, width, bounds=None, imported=False, exclusion=()):
     for poly in polygons(road):
         poly = orient(poly, sign=1)
         for ring in (poly.exterior,*poly.interiors):
-            if not bounds or geo.box(*bounds).intersects(ring):
+            if (not bounds or geo.box(*bounds).intersects(ring)) and (not cell or geo.box(*cell).intersects(ring)):
                 curbs.append(list(ring.simplify(.004).coords))
     # Median assemblies only inside reserved island space. No lane centre is a free median.
     medians = []
@@ -132,7 +155,7 @@ def plan(roads, width, bounds=None, imported=False, exclusion=()):
             continue
         centre = safe.centroid
         run = min(20., 2*centre.distance(safe.boundary)-2.5)
-        if run < 3 or not safe.contains(centre):
+        if run < 3 or not safe.contains(centre) or not owned(centre.coords[0]):
             continue
         x,z = centre.coords[0]
         medians.append(geo.box(x-run/2,z-1,x+run/2,z+1))
@@ -146,6 +169,9 @@ def plan(roads, width, bounds=None, imported=False, exclusion=()):
         pieces = [p for p in pieces if not mask.intersects(geo.Point(*p[2]))]
     if bounds and not imported:
         apron = apron.intersection(geo.box(*bounds))
+    if cell:
+        apron = apron.intersection(geo.box(*cell))
+        pieces = [p for p in pieces if p[0] == 'Median' or owned(p[2])]
     if bounds:
         pieces = [p for p in pieces if bounds[0] <= p[2][0] <= bounds[2] and bounds[1] <= p[2][1] <= bounds[3]]
         medians = [m for m in medians if geo.box(*bounds).contains(m)]
@@ -200,16 +226,20 @@ def plan(roads, width, bounds=None, imported=False, exclusion=()):
     bedding = pavement.difference(road.buffer(.025,quad_segs=6))
     # Bulk coordinates travel in a binary tail after the JSON header.
     quads = np.concatenate(rectangles) if rectangles else np.empty((0,4,2))
-    return dict(rectangles=quads, surround=triangles(surround), proxy=triangles(proxy), surface=triangles(bedding), pieces=pieces,
+    return dict(cell=cell, rectangles=quads, surround=triangles(surround), proxy=triangles(proxy), surface=triangles(bedding), pieces=pieces,
                 flags=flags,curbs=curbs,depth=depth,
                 apron=triangles(apron),
-                surround_edges=[list(r.coords) for p in polygons(surround) for r in (p.exterior,*p.interiors)],
-                edges=[list(r.coords) for p in polygons(bedding) for r in (p.exterior,*p.interiors)],
-                proxy_edges=[list(r.coords) for p in polygons(proxy) for r in (p.exterior,*p.interiors)])
+                surround_edges=rims(surround, cell), edges=rims(bedding, cell), proxy_edges=rims(proxy, cell))
 
+
+ARRAYS = ('rectangles','surround','proxy','surface','apron')
 
 if __name__ == '__main__':
-    result = plan(**json.load(sys.stdin))
-    quads = result.pop('rectangles')
-    sys.stdout.buffer.write(json.dumps(result,separators=(',',':')).encode() + b'\n')
-    sys.stdout.buffer.write(quads.astype('<f8',copy=False).tobytes())
+    # One JSON header line per request, then its arrays as raw doubles in ARRAYS order.
+    for request in json.load(sys.stdin):
+        result = plan(**request)
+        arrays = [np.asarray(result.pop(k),'<f8') for k in ARRAYS]
+        result['shapes'] = [a.shape for a in arrays]
+        sys.stdout.buffer.write(json.dumps(result,separators=(',',':')).encode() + b'\n')
+        for a in arrays:
+            sys.stdout.buffer.write(a.tobytes())

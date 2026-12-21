@@ -4,12 +4,13 @@ import zipfile
 import hashlib
 import json
 import math
+import os
 import subprocess
 import numpy as np
 from pxr import Gf, UsdGeom, UsdShade, Sdf, Vt
 
 
-def paving(stage, path, module, plan, lop, key):
+def paving(stage, path, module, plans, lop, key, bounds):
     types = Sdf.ValueTypeNames
     looks = {}
 
@@ -48,7 +49,7 @@ def paving(stage, path, module, plan, lop, key):
 
     # Cache the render subtree across non-road edits. Keep large buffers out of proxy purpose.
     mesh_path = path+'/Stonework'
-    if not plan['flags'] and not len(plan['rectangles']):
+    if not any(p['flags'] or len(p['rectangles']) for _,p in plans):
         return bind
     cached = lop.cachedUserData('stonework')
     layer = stage.GetEditTarget().GetLayer()
@@ -156,50 +157,73 @@ def paving(stage, path, module, plan, lop, key):
         pv.CreatePrimvar('shade',types.FloatArray,'uniform').Set(Vt.FloatArray.FromNumpy(shade))
         bind(prim,'Stone')
 
-    # Bound NumPy working sets and give render delegates spatially cullable meshes.
-    rects = plan['rectangles']
-    tiled = len(rects) + len(plan['flags']) > 90000
-    parts, regular = {}, {}
-    def group(tile):
-        cell = tuple(math.floor(v/200) for v in tile[0]) if tiled else (0,0)
-        return parts.setdefault(cell, [])
+    def stone(dest, plan):
+        # Bound NumPy working sets and give render delegates spatially cullable meshes.
+        rects,cell = plan['rectangles'],plan.get('cell')
+        tiled = len(rects) + len(plan['flags']) > 90000
+        parts, regular = {}, {}
+        def group(tile):
+            cell = tuple(math.floor(v/200) for v in tile[0]) if tiled else (0,0)
+            return parts.setdefault(cell, [])
 
-    for tile in plan['flags']:
-        group(tile).append((tile,.2,.18,.006,1.35))
-    bounds = plan.get('bounds')
-    for ring in plan['curbs']:
-        # CCW road faces have sidewalk on their right, including reversed island rings.
-        outer = inset(ring[:-1],-plan['depth'])
-        for i,(a,b) in enumerate(zip(ring,ring[1:])):
-            length = math.dist(a,b)
-            if length < .01:
-                continue
-            count = max(1,round(length/.98))
-            def along(a,b,s):
-                return (a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s)
-            for j in range(count):
-                start = (j+.005*count/length)/count
-                end = (j+1-.005*count/length)/count
-                c,d = outer[i],outer[(i+1)%len(outer)]
-                if bounds:
+        for tile in plan['flags']:
+            group(tile).append((tile,.2,.18,.006,1.35))
+        for ring in plan['curbs']:
+            # CCW road faces have sidewalk on their right, including reversed island rings.
+            outer = inset(ring[:-1],-plan['depth'])
+            for i,(a,b) in enumerate(zip(ring,ring[1:])):
+                length = math.dist(a,b)
+                if length < .01:
+                    continue
+                count = max(1,round(length/.98))
+                def along(a,b,s):
+                    return (a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s)
+                for j in range(count):
+                    start = (j+.005*count/length)/count
+                    end = (j+1-.005*count/length)/count
+                    c,d = outer[i],outer[(i+1)%len(outer)]
                     x,z = along(a,b,(start+end)/2)
-                    if not (bounds[0] <= x <= bounds[2] and bounds[1] <= z <= bounds[3]):
+                    if bounds and not (bounds[0] <= x <= bounds[2] and bounds[1] <= z <= bounds[3]):
                         continue
-                tile = [along(a,b,end),along(a,b,start),along(c,d,start),along(c,d,end)]
-                group(tile).append((tile,.204,.048,min(.013,length*.09),1.29))
-    if tiled:
-        UsdGeom.Xform.Define(stage,mesh_path).CreatePurposeAttr('render')
-        if len(rects):
-            cells = np.floor(rects[:,0,:]/200).astype(np.int64)
-            order = np.lexsort((cells[:,1],cells[:,0]))
-            changes = np.any(np.diff(cells[order],axis=0), axis=1)
-            for ids in np.split(order, np.flatnonzero(changes)+1):
-                regular[tuple(cells[ids[0]])] = ids
-        for cell in sorted(set(parts) | set(regular)):
-            name = ('S_%d_%d' % cell).replace('-', 'm')
-            emit(mesh_path+'/'+name, parts.pop(cell, ()), rects[regular[cell]] if cell in regular else rects[:0])
+                    if cell and not (cell[0] <= x < cell[2] and cell[1] <= z < cell[3]):
+                        continue
+                    tile = [along(a,b,end),along(a,b,start),along(c,d,start),along(c,d,end)]
+                    group(tile).append((tile,.204,.048,min(.013,length*.09),1.29))
+        if tiled:
+            UsdGeom.Xform.Define(stage,dest).CreatePurposeAttr('render')
+            if len(rects):
+                cells = np.floor(rects[:,0,:]/200).astype(np.int64)
+                order = np.lexsort((cells[:,1],cells[:,0]))
+                changes = np.any(np.diff(cells[order],axis=0), axis=1)
+                for ids in np.split(order, np.flatnonzero(changes)+1):
+                    regular[tuple(cells[ids[0]])] = ids
+            for cell in sorted(set(parts) | set(regular)):
+                name = ('S_%d_%d' % cell).replace('-', 'm')
+                emit(dest+'/'+name, parts.pop(cell, ()), rects[regular[cell]] if cell in regular else rects[:0])
+        else:
+            emit(dest, parts.get((0,0), ()), rects)
+
+    if len(plans) == 1:
+        stone(mesh_path,plans[0][1])
     else:
-        emit(mesh_path, parts.get((0,0), ()), rects)
+        # A cell keeps its own mesh while its plan is unchanged.
+        old = lop.cachedUserData('stone_cells') or {}
+        new = {}
+        UsdGeom.Xform.Define(stage,mesh_path).CreatePurposeAttr('render')
+        for name,p in plans:
+            if not p['flags'] and not len(p['rectangles']):
+                continue
+            dest = mesh_path+'/'+('C_%d_%d' % tuple(round((v-.5)/CELL) for v in p['cell'][:2])).replace('-','m')
+            if old.get(dest,('',))[0] == name:
+                Sdf.CopySpec(old[dest][1],dest,layer,dest)
+                new[dest] = old[dest]
+                continue
+            stone(dest,p)
+            keep = Sdf.Layer.CreateAnonymous('stone.usdc')
+            Sdf.CreatePrimInLayer(keep,mesh_path)
+            Sdf.CopySpec(layer,dest,keep,dest)
+            new[dest] = name,keep
+        lop.setCachedUserData('stone_cells',new)
     snapshot = Sdf.Layer.CreateAnonymous('stonework.usdc')
     Sdf.CreatePrimInLayer(snapshot,mesh_path)
     Sdf.CopySpec(layer,mesh_path,snapshot,mesh_path)
@@ -248,12 +272,69 @@ def hardware(stage,root,module,kind,bind):
                            for x in (-.23,.23) for z in (-.155,.155)],'Recess')
 
 
-def layout(city, request):
-    output = city.hdaModule().plan_worker(city, "PavingPlanner.py", request)
-    header, data = output.split(b'\n', 1)
-    result = json.loads(header)
-    result['rectangles'] = np.frombuffer(data, '<f8').reshape(-1,4,2)
-    return result
+CELL = 1.8*560  # metres; a multiple of the slab pitch, so a cell side falls on a joint
+REACH = 150.    # roads this far outside a cell still shape its corners and islands
+
+
+def requests(request):
+    """One planner request, or one per cell when the plan is larger than a cell. An edit then replans the cells it touches."""
+    lines = [np.asarray(left+right) for left,right in request['roads']]
+    lo,hi = (np.array([op(p,axis=0) for p in lines]) for op in (np.min,np.max))
+    if (hi.max(0)-lo.min(0)).max() < 1.4*CELL:
+        return [request]
+    out = []
+    mask = np.asarray(request.get('exclusion') or np.empty((0,5)))
+    mlo = np.minimum(mask[:,:2],mask[:,2:4])-mask[:,4:]
+    mhi = np.maximum(mask[:,:2],mask[:,2:4])+mask[:,4:]
+    near = request['width']+12
+    first,last = (np.floor((v-.5)/CELL).astype(int) for v in (lo.min(0)-near,hi.max(0)+near))
+    for ix in range(first[0],last[0]+1):
+        for iz in range(first[1],last[1]+1):
+            a = np.array([ix,iz])*CELL+.5
+            b = a+CELL
+            if not ((lo<b+near)&(hi>a-near)).all(1).any():
+                continue
+            use = np.flatnonzero(((lo<b+REACH)&(hi>a-REACH)).all(1))
+            cell = dict(request,roads=[request['roads'][k] for k in use],cell=[*a.tolist(),*b.tolist()])
+            box = request['bounds']
+            if box and (box[0]>=b[0] or box[1]>=b[1] or box[2]<=a[0] or box[3]<=a[1]):
+                if not request['imported']:
+                    continue
+                cell['bounds'] = [*(a-9).tolist(),*(a-8).tolist()]  # no detail here: moving the detail area keeps the plan
+            cell.pop('exclusion',None)
+            local = mask[((mlo<b+REACH)&(mhi>a-REACH)).all(1)]
+            if len(local):  # no empty list: a first overlay road must not replan cells it does not touch
+                cell['exclusion'] = local.tolist()
+            out.append(cell)
+    return out
+
+
+def layouts(city, module, jobs):
+    """[(key, plan)] of the jobs. Known cells come from the cache, the rest are planned in parallel processes."""
+    blobs = [json.dumps(job,separators=(',',':')).encode() for job in jobs]
+    keys = [hashlib.sha256(blob).hexdigest() for blob in blobs]
+    cache = module._PAVE_CELLS
+    todo = sorted((i for i,key in enumerate(keys) if key not in cache),key=lambda i:-len(blobs[i]))
+    count = max(1,min(8,(os.cpu_count() or 2)//2,len(todo)))
+    batches = [todo[k::count] for k in range(count) if todo[k::count]]
+    if batches:
+        outputs = module.plan_workers(city,'PavingPlanner.py',[b'['+b','.join(blobs[i] for i in batch)+b']' for batch in batches])
+        for batch,output in zip(batches,outputs):
+            at = 0
+            for i in batch:
+                end = output.index(b'\n',at)
+                plan = json.loads(output[at:end])
+                at = end+1
+                for name,shape in zip(('rectangles','surround','proxy','surface','apron'),plan.pop('shapes')):
+                    size = int(np.prod(shape))
+                    plan[name] = np.frombuffer(output,'<f8',size,at).reshape(shape)
+                    at += size*8
+                cache[keys[i]] = plan
+    for key in keys:
+        cache.move_to_end(key)
+    while len(cache) > max(400,len(keys)):
+        cache.popitem(last=False)
+    return [(key,cache[key]) for key in keys]
 
 
 def cook(lop):
@@ -262,7 +343,7 @@ def cook(lop):
     root = city.evalParm('city_root').rstrip('/')
     width = city.evalParm('sidewalk')
     if mode == 'basic' or width <= 0 or not city.evalParm('lay_roads') or city.evalParm('terrain_relief') > 0:
-        for slot in ('sidewalk_plan','stonework'):
+        for slot in ('sidewalk_plan','stonework','stone_cells'):
             if lop.cachedUserData(slot) is not None:
                 lop.destroyCachedUserData(slot)
         return
@@ -333,8 +414,7 @@ def cook(lop):
     request = dict(roads=sorted(roads),width=width,bounds=bounds,imported=imported)
     if raw:
         request["exclusion"] = json.loads(raw)
-    request = json.dumps(request).encode()
-    key = hashlib.sha256(request).hexdigest()
+    key = hashlib.sha256(json.dumps(request).encode()).hexdigest()
     module = city.hdaModule()
     saved = lop.cachedUserData('sidewalk_plan')
     # One shared entry also covers a second City with the same street layout.
@@ -347,28 +427,32 @@ def cook(lop):
         plan = saved[1]
     else:
         try:
-            plan = layout(city, request)
+            plan = layouts(city, module, requests(request))
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as exc:
             raise hou.NodeWarning("Using basic sidewalks. Paving planner failed: " + str(exc))
         lop.setCachedUserData('sidewalk_plan',(key,plan))
-    if not plan['proxy'] or (not plan['surface'] and not plan['surround']):
+    if not any(len(p['proxy']) for _,p in plan) or not any(len(p['surface'])+len(p['surround']) for _,p in plan):
         return
     path = root+'/SidewalkKit'
 
-    def slab(name, triangles, height, purpose):
-        points, counts, indices = [], [], []
-        for tri in triangles:
-            indices.extend(range(len(points),len(points)+3))
-            counts.append(3)
-            points.extend((x,height,z) for x,z in reversed(tri))
-        edges = plan['proxy_edges'] if purpose == 'proxy' else plan['edges']
-        if name == 'Surround':
-            edges = plan['surround_edges']
-        for ring in ([] if name == 'Apron' else edges):
-            for a,b in zip(ring,ring[1:]):
-                indices.extend(range(len(points),len(points)+4))
-                counts.append(4)
-                points.extend([(a[0],height,a[1]),(b[0],height,b[1]),(b[0],0,b[1]),(a[0],0,a[1])])
+    def slab(name, source, height, purpose):
+        flat = [p[source][:,::-1].reshape(-1,2) for _,p in plan if len(p[source])]
+        if not flat:
+            return
+        flat = np.concatenate(flat)
+        points = np.column_stack((flat[:,0],np.full(len(flat),height),flat[:,1]))
+        counts = np.full(len(flat)//3,3)
+        field = {'Apron':None,'Surround':'surround_edges'}.get(name,'proxy_edges' if purpose == 'proxy' else 'edges')
+        rims = [np.asarray(ring) for _,p in plan for ring in (p[field] if field else ())]
+        if rims:
+            a,b = np.concatenate([r[:-1] for r in rims]),np.concatenate([r[1:] for r in rims])
+            quads = np.zeros((len(a),4,3))
+            for k,p in enumerate((a,b,b,a)):
+                quads[:,k,0],quads[:,k,2] = p.T
+            quads[:,:2,1] = height
+            points = np.concatenate((points,quads.reshape(-1,3)))
+            counts = np.concatenate((counts,np.full(len(a),4)))
+        indices = np.arange(len(points))
         prim = module._mesh(stage,path+'/'+name,points,counts,indices)
         mesh = UsdGeom.Mesh(prim)
         mesh.CreatePurposeAttr(purpose)
@@ -378,7 +462,7 @@ def cook(lop):
             road = stage.GetPrimAtPath(root+'/Looks/road')
             if road:
                 UsdShade.MaterialBindingAPI.Apply(prim).Bind(UsdShade.Material(road))
-            coords = np.asarray([(x,-z) for x,y,z in points],np.float32)
+            coords = (points[:,[0,2]]*[1,-1]).astype(np.float32)
             UsdGeom.PrimvarsAPI(prim).CreatePrimvar('st',Sdf.ValueTypeNames.TexCoord2fArray,
                 'vertex').Set(Vt.Vec2fArray.FromNumpy(coords))
             for key, value in [('mk_lane',(3.25,0.,0.)), ('mk_f',(0.,0.,0.))]:
@@ -393,17 +477,12 @@ def cook(lop):
         elif purpose == 'render':
             bind(prim,'Joint')
 
-    if bounds:
-        plan['bounds'] = bounds
-    bind = paving(stage,path,module,plan,lop,key)
+    bind = paving(stage,path,module,plan,lop,key,bounds)
     module._last_paving = (key,root,lop.cachedUserData('sidewalk_plan'),lop.cachedUserData('stonework'))
-    if plan['apron']:
-        slab('Apron',plan['apron'],.059,'default')
-    slab('Proxy',plan['proxy'],.2,'proxy')
-    if plan['surface']:
-        slab('Paving',plan['surface'],.18,'render')
-    if plan['surround']:
-        slab('Surround',plan['surround'],.2,'render')
+    slab('Apron','apron',.059,'default')
+    slab('Proxy','proxy',.2,'proxy')
+    slab('Paving','surface',.18,'render')
+    slab('Surround','surround',.2,'render')
     for prim in originals:
         if bounds and not imported:
             # Keep the distant ribbon quads. Split boundary faces along the
@@ -450,7 +529,7 @@ def cook(lop):
         rotations.append(rotation)
 
     hardware_on = city.evalParm('lay_roaddetail')
-    for code,part,(x,z),(dx,dz),sx,sz in plan['pieces']:
+    for code,part,(x,z),(dx,dz),sx,sz in [piece for _,p in plan for piece in p['pieces']]:
         if code != 'Median' and not hardware_on:
             continue
         angle = -.5*math.atan2(dz,dx)
