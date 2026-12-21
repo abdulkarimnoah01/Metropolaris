@@ -2,7 +2,7 @@
 
 What each release added. The current version is 1.62. Releases are tagged `v<version>`.
 
-**Version 1.62** [Pull Assets and GSplats](NIGHT_MODE.md) adds one-click shot analysis, glass texture conversion and experimental camera-based surface splats with live night windows and mesh fallback.
+**[Version 1.62](https://github.com/abdulkarimnoah01/Metropolaris_Cities/releases/tag/v1.62)** [Pull Assets and GSplats](NIGHT_MODE.md) adds one-click shot analysis, glass texture conversion and experimental camera-based surface splats with live night windows and mesh fallback.
 
 **1.61 development milestone, included in 1.62** [Night Mode](NIGHT_MODE.md) adds a bounded Lookdev pass for window masks, room schedules, painted exceptions, a shared MaterialX interior atlas and optional landmark lighting. Both HDAs target Houdini 22.0.368.
 

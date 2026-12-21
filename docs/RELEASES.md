@@ -5,6 +5,8 @@ release here as one short entry: commit, tag, suites, package counts and GUI or 
 
 ## Release 1.62 · Night Mode and experimental Hybrid GSplats · Houdini 22
 
+Published 22 December 2026 at `1f27965`. The ZIP contains 359 project files and 423 entries. Its downloaded SHA-256 matched the build. A fresh Houdini 22.0.368 hython process cooked 28 lots from the installed City HDA.
+
 Tag `v1.62` combines the Night Mode work with Pull Assets and camera-based surface splats. The original
 meshes stay available. All 21 H22 hython suites passed. In three matched Karma XPU close-up runs the median was 32.57 seconds for Mesh
 and 33.85 for Hybrid. The full aerial layout retained all 23,143 transforms on reload. Live GUI checks,

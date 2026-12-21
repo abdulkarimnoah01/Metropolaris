@@ -3,7 +3,7 @@
 Keep this file under 60 lines. Update it when a version is released or work starts or stops.
 
 ## Versions
-- **1.62** [Night Pull Assets and experimental surface GSplats](NIGHT_MODE.md). Both HDAs built. All 21 public H22 suites passed. Private Live v014 preserves all 23,143 transforms from v013. Night v004 verified in Karma XPU. Both HIPs reload with cache fallback. No live GUI check.
+- **1.62** [Night Pull Assets and experimental surface GSplats](NIGHT_MODE.md). Published as `v1.62` at `1f27965`. All 21 H22 suites passed. The verified GitHub download cooked 28 lots after installation. Private Live v014 preserves all 23,143 transforms from v013. Night v004 verified in Karma XPU. Both HIPs reload with cache fallback. No live GUI check.
 - **1.61** was a local milestone. Its Night Mode work is included in 1.62.
 - City 1.61 includes [Night Mode](NIGHT_MODE.md) in Lookdev. Both HDAs built. All 20 public suites passed. Private 42-building XPU study verified. Live GUI brush check pending.
 - **1.60** for Houdini 22.0.368 includes independent lighting masters, Fast Preview, Lookdev recovery and Render & Sample.
