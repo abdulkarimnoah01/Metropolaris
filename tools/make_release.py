@@ -51,6 +51,11 @@ def payload_files():
 
 
 def notes():
+    if version() == "1.61":
+        return ["Night Mode adds window analysis, editable masks and scheduled occupancy to Lookdev.",
+                "Paint exceptions by window, floor or building. Share interior textures and limit the work by radius and building count.",
+                "Optional landmark lighting and entrance spill keep existing daylight scenes unchanged by default.",
+                "Includes City and Building 1.61 for Houdini 22, the Night Mode guide and project sources. Licensed kits and private scenes are excluded."]
     if version() == "1.60":
         return ["Render & Sample integrates native Karma CPU and XPU controls, city IDs, Cryptomatte and light groups.",
                 "Lookdev recovers legacy painted cells and supports Fast Preview for street lights and traffic signals.",
@@ -76,7 +81,8 @@ def build(out, allow_dirty=False, ver=None):
     """Write the zip and version.json into `out`; returns (zip path, manifest)."""
     ver = ver or version()
     files = payload_files()
-    required = {"src/city_paving.py", "src/city_paving_plan.py", "tests/validate_paving.py",
+    required = {"src/night.py", "tests/validate_night.py", "docs/NIGHT_MODE.md",
+                "src/city_paving.py", "src/city_paving_plan.py", "tests/validate_paving.py",
                 "vendor/LICENSE.txt", "vendor/LICENSE_GEOS", "vendor/LICENSE_win32",
                 "h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip", "docs/HANDOFF.md"}
     required.update(f"h22/{folder}/metropolaris_{name}_v003.hip" for folder, name in

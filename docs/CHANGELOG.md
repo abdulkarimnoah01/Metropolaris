@@ -1,6 +1,8 @@
 # Version history
 
-What each release added. The current version is 1.60. Releases are tagged `v<version>`.
+What each release added. The current version is 1.61. Releases are tagged `v<version>`.
+
+**Version 1.61** [Night Mode](NIGHT_MODE.md) adds a bounded Lookdev pass for window masks, room schedules, painted exceptions, a shared MaterialX interior atlas and optional landmark lighting. Both HDAs target Houdini 22.0.368.
 
 **Version 1.60** [Manhattan Aerial v012](../h22/Manhattan/Aerial/README.md) opens in daylight with a 27 mm aerial camera, a 920-person target, Fast Preview and independent Sun / Dome and Street Lights & Signals masters. Windows & Signs has its own switch. The default lamp schedule is Always. Demos are grouped by topic under `h22/` and the packaged `demos/` alias.
 

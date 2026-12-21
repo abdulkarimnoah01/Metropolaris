@@ -1,4 +1,4 @@
-"""Build otls/metropolaris_city_1.60.hda from src/, plus the demo HIP and published USD. Run with hython.
+"""Build otls/metropolaris_city_1.61.hda from src/, plus the demo HIP and published USD. Run with hython.
 
     hython tools/build_metropolaris.py
 """
@@ -20,8 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\",
 # otls/ beside the HIP: Houdini scans $HIP/otls on load, so the project folder can move
 # METROPOLARIS_OTLS_DIR builds into another folder (e.g. otls/h20.5 with an older Houdini) and skips the demo files
 OTLS = os.environ.get("METROPOLARIS_OTLS_DIR", "").replace("\\", "/") or ROOT + "/otls"
-HDA = OTLS + "/metropolaris_city_1.60.hda"
-ATMO_LAYER = "metropolaris::atmolayer::1.60"  # stored in HDA beside the city
+HDA = OTLS + "/metropolaris_city_1.61.hda"
+ATMO_LAYER = "metropolaris::atmolayer::1.61"  # stored in HDA beside the city
 HIP = ROOT + "/metropolaris_demo_v003.hip"
 PY = hou.scriptLanguage.Python
 
@@ -401,6 +401,48 @@ SIGNAL_LOOK = (flt("traffic_glow", "Lens Emission", 6., 0, 25, "Multiplier for t
                flt("traffic_spill", "Light Spill", 1., 0, 5, "Directional illumination from nearby active lenses in Standard. Zero leaves only material emission."),
                num("traffic_light_limit", "Max Direct Lights", 24, 0, 128, "Limit direct lights to the closest signals to the selected camera, Street camera or city center. All active lenses remain emissive."))
 LIGHTING = _lighting()
+NIGHT = group("g_night", "Night Mode",
+    hou.ToggleParmTemplate("night_on", "Enable Night Mode", default_value=False,
+        help="Add lit rooms to deployed buildings. Use Lighting Mode > Night for a dark sky. Toggle off for the original look."),
+    menu("night_mode", "Viewport", ("preview","analyze","mask","occupancy","paint"),
+         ("Preview","Analyze","Mask","Occupancy","Paint"), "L for Lookdev. In Mask or Paint click a pane. Teal is confirmed, amber needs review."),
+    flt("night_hour","Time of Day",22.,0,24,"Local hour, with fractions for minutes."),
+    flt("night_blend","Day / Night Blend",1.,0,1,"At zero, bypass the entire night layer."),
+    flt("night_gain","Global Emission Gain",1.,0,10,"Scene-linear brightness of lit rooms."),
+    flt("night_amount","Occupancy Multiplier",1.,0,3,"Scale each schedule before overrides."),
+    flt("night_variation","Temperature Variation",.2,0,1,"Fraction of the profile midpoint. Limited to its kelvin range."),
+    flt("night_cluster","Room Clustering",.7,0,1,"Probability of sharing one threshold between adjacent panes."),
+    flt("night_correlation","Floor Correlation",.45,0,1,"Share of office rooms following a floor-wide threshold."),
+    menu("night_detail","Interior Detail",("auto","flat","atlas"),("Automatic","Emission Only","Interior Atlas"),
+         "Automatic uses the atlas inside the detail radius and flat emission farther out."),
+    hou.ToggleParmTemplate("night_animate","Animated Occupancy",default_value=False),
+    flt("night_frames","Frames per Hour",120.,1,1000,"Time of Day sets frame 1. Midnight wraps continuously."),
+    num("night_seed","Random Seed",42,0,99999,"Vary the rooms independently of layout and instance order."),
+    group("g_night_coverage","Shot & Cache",
+        hou.FloatParmTemplate("night_center","Shot Center X / Z",2,default_value=(0.,0.)),
+        flt("night_radius","Radius (m)",250.,1,2000,"Reach around the shot center."),
+        num("night_limit","Building Budget",48,1,300,"Nearest visible kit buildings. Start small for XPU."),
+        flt("night_distance","Atlas Radius (m)",140.,0,1000,"Fixed around shot center to avoid camera popping."),
+        hou.ToggleParmTemplate("night_baked","Analyze Emissive Facades",default_value=True),
+        txt("night_cache","Asset Cache","$HIP/cache/night","Derived EXRs and pane geometry. Keep with the shot.",**FILE),
+        hou.ButtonParmTemplate("night_info","Show Analysis",script_callback="hou.phm().night_report(kwargs['node'])",
+                               script_callback_language=PY),collapsed=True),
+    group("g_night_paint","Lookdev Brush",
+        menu("night_brush","Mask Action",("add","erase","grow","shrink","reset"),("Confirm","Erase","Grow","Shrink","Reset"),
+             "Mask edits are shared by copies of the asset."),
+        hou.ToggleParmTemplate("night_similar","Select Similar Bays",default_value=False),
+        menu("night_scope","Paint Scope",("window","floor","building"),("Window","Floor","Building"),"Override scope for the clicked pane."),
+        menu("night_force","Paint Action",("on","off","inherit"),("Force On","Force Off","Inherit"),"Paint exceptions on this instance only."),
+        txt("night_selected","Last Building","","Persistent ID from the last Mask or Paint click."),
+        txt("night_rules","Schedules & Overrides","{}","JSON keyed by city, district:zone, type:profile, building:id, floor:id:number or window:id:number."),
+        txt("night_masks","Asset Corrections","{}","JSON by asset filename and window number. Mask brush edits this table."),collapsed=True),
+    group("g_night_fixtures","Approved Fixtures",
+        txt("night_landmark","Landmark ID","","Copy Last Building here to approve four warm uplights on a specific tower."),
+        flt("night_crown","Crown Gain",0.,0,5,"Four lights aimed upward from the upper setback. Zero disables."),
+        flt("night_signs","Sign Gain",1.,0,3,"Independent gain for generated signs."),
+        flt("night_spill","Street Spill",0.,0,5,"Warm entrance pools around the shot center."),
+        num("night_spill_limit","Entrance Budget",4,0,24,"Maximum additional entrance lights."),collapsed=True),
+    collapsed=True)
 
 ED_APPLY = "hou.phm().edit_apply(kwargs['node'])"  # 1.26 Edit Building: a field changed
 _rules_loaded = txt("rules_loaded", "Loaded", "", "Read only. The preset or rules file applied last, and its version.")
@@ -1040,7 +1082,7 @@ TABS = (  # 1.38: the tabs in build order; the three sections below sort them (V
                            "rebuilds the tiles. The optional Night and Dusk lamp schedule reads this mode even with Sun / Dome off."),
            off_unless(flt("window_occupancy", "Window Occupancy", .5, 0, 1, "Share of windows lit at night (Facades on), or of "
                           "window bands present (Facades off)."), "{ look_emission == 0 }"),
-           off_unless(LIGHTING, "{ lamp_master == 0 }")),
+           off_unless(LIGHTING, "{ lamp_master == 0 }"), NIGHT),
     folder("Atmosphere", *ATMOSPHERE),  # 1.28: read by the atmosphere node only (m.atmo_only), never by generate
     hidden(folder("Rules",  # 1.18 rule presets; 1.36: retired (the tab is hidden; the parameters stay for old scenes and tools)
            menu("rules_preset", "Preset", tuple(m.RULE_PRESETS), tuple(n.replace("_", " ").title() for n in m.RULE_PRESETS),
@@ -1579,7 +1621,10 @@ spare = sub.parmTemplateGroup()
 spare.append(ptg.find("override_layer"))
 spare.append(ptg.find("s_render"))
 sub.setParmTemplateGroup(spare)
-over.setInput(0, lighting)
+night = sub.createNode("pythonscript", "night_windows")
+night.setInput(0, lighting)
+night.parm("python").set("hou.pwd().parent().hdaModule().cook_night(hou.pwd())")
+over.setInput(0, night)
 over.parm("filepath1").setExpression('chs("../override_layer")')
 over.parm("enable1").setExpression('strlen(chs("../override_layer")) > 0')
 print("handlemissingfiles options:", over.parm("handlemissingfiles").menuItems())
@@ -1609,7 +1654,7 @@ render_switch.parm("input").setExpression('ch("../kr_enable")')
 out.setInput(0, render_switch)
 sub.layoutChildren()
 
-node = sub.createDigitalAsset(name="metropolaris::city::1.60", hda_file_name=HDA, description="Metropolaris",
+node = sub.createDigitalAsset(name="metropolaris::city::1.61", hda_file_name=HDA, description="Metropolaris",
                               min_num_inputs=0, max_num_inputs=1, ignore_external_references=True, create_backup=False)
 d = node.type().definition()
 d.setParmTemplateGroup(ptg)
@@ -1618,7 +1663,7 @@ with open(ROOT + "/src/metropolaris.py", encoding="utf-8") as fh, open(ROOT + "/
     # 1.27: the Library module rides along as a string; metropolaris.library_module() makes it its own module
     with open(ROOT + "/src/osm_import.py", encoding="utf-8") as fo:  # 1.35: the tiled-map reader (the cook and the Map window share it)
         with open(ROOT + "/src/traffic.py", encoding="utf-8") as ft, open(ROOT + "/src/crowds.py", encoding="utf-8") as fc:
-            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8"))
+            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/night.py").read_text(encoding="utf8"))
 d.setExtraFileOption("PythonModule/IsPython", True)
 abi = "cp%d%d" % sys.version_info[:2]
 wheel = Path(ROOT, "vendor", "shapely-2.1.2-%s-%s-win_amd64.whl" % (abi, abi)).read_bytes()

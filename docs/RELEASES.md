@@ -3,6 +3,16 @@
 Per-release and development notes, newest first, moved out of HANDOFF.md on 16 December 2026. Add each new
 release here as one short entry: commit, tag, suites, package counts and GUI or Karma status.
 
+## Release 1.61 · Night Mode · Houdini 22
+
+Tag `v1.61` includes City and Building with the [Night Mode guide](NIGHT_MODE.md).
+All 20 H22 hython suites passed. A 42-building private Manhattan study tested occupancy and the interior atlas in Karma XPU.
+Interactive brush clicks still need a live GUI check. The licensed scene stays private.
+
+## Release 1.60 · Lookdev and Render & Sample · Houdini 22
+
+Tag `v1.60`, commit `06a53c5`. Independent lighting, Fast Preview, native Karma controls and Manhattan Aerial v012.
+
 ## Release 1.59 · Street and traffic lighting · Houdini 22 only · 17 December 2026
 
 First release of `Metropolaris_Cities`, the successor repository (full history). Lookdev → Lighting sets every street

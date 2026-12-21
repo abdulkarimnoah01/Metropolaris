@@ -1,4 +1,12 @@
-# Metropolaris 1.60 · Houdini 22 · 18 December 2026
+# Metropolaris 1.61 · Houdini 22 · 21 December 2026
+
+## Night Mode
+
+Use City 1.61 and see `docs/NIGHT_MODE.md`. The Lookdev pass runs after layout and uses a shot-local
+budget for pane detection and scheduled interiors. The builder embeds `src/night.py`. Start with a small
+radius and check the masks before painting exceptions. Keep the local analysis cache with exported shots.
+Run `python tools/run_suites.py night lighting karma` for this area. The private Manhattan night study and
+licensed assets stay local. Published demo files keep their original definitions.
 
 ## Manhattan Aerial v012 · public daylight scene
 

@@ -1556,6 +1556,10 @@ class CityState(object):
         mode = self._mode()
         # Panel-only tools leave navigation to Solaris. No terrain, picking or stroke.
         if mode in ("lookdev", "traffic"):
+            if mode == "lookdev" and self.node.evalParm("night_on") and self.node.parm("night_mode").evalAsString() in ("mask","paint"):
+                ev = kwargs["ui_event"]
+                if ev.reason() == hou.uiEventReason.Picked and ev.device().isLeftButton():
+                    return self._m().night_pick(self.node, *self._ray(ev))
             return False
         ev = kwargs["ui_event"]
         dev, reason = ev.device(), ev.reason()

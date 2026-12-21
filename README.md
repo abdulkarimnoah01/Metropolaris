@@ -20,7 +20,13 @@ life, lighting and atmosphere, planned on a map or drawn in the viewport, from a
 *Lower and mid Manhattan, 21,263 buildings, rendered in Karma from one Solaris scene.*
 *Buildings: the KitBash3D Manhattan kit (not included). The streets, parks, districts and the 36 extra buildings are generated.*
 
-## What's new in 1.60 for Houdini 22
+## What's new in 1.61 for Houdini 22
+
+[Light windows at night](docs/NIGHT_MODE.md) with City 1.61. In **Lookdev**, choose **Night**, enable **Night Mode**
+and set a shot radius. Analyze the facades, correct masks and paint exceptions in **F6 → L**.
+The layer starts off. Older demos keep their original HDA version. Use a copy with City 1.61 for the new controls.
+
+## 1.60 demos
 
 Open [Manhattan Aerial v012](h22/Manhattan/Aerial/metropolaris_manhattan_live_v012.hip) for the 27 mm daylight shot.
 Use Default + Proxy for layout. Set KitBash Root to your licensed galleries before switching to Default + Render.
