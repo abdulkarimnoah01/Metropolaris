@@ -1,6 +1,10 @@
 # Version history
 
-What each release added. The current version is 1.62. Releases are tagged `v<version>`.
+What each release added. The current release is 1.62. Releases are tagged `v<version>`.
+
+**Version 1.63** (in development, Houdini 22) puts all roads, bridges, interchanges and railways in [one Roads tool in the 3D view](REFERENCE.md#roads-bridges-and-railways-in-163). The real deck, piers and structure follow the mouse, with length, height, grade and turn at the cursor. Raise a road to make a bridge and choose girder, arch, truss, suspension or cable-stayed for each stretch. Interchanges move, turn and rise as one. Railways follow heights and get bridges.
+
+A road edit rebuilds only the tiles it touches: on Manhattan Live v004 (6,944 roads) it takes about 20 s, 187 s in 1.62. While the interactive tool runs, the viewer no longer computes every lit street lamp, which took about 0.6 s per frame with 547 lamps. The Plan / 2.5D road canvas and the separate Streets and Infrastructure panels are gone. Saved roads keep their data and shape.
 
 **[Version 1.62](https://github.com/abdulkarimnoah01/Metropolaris_Cities/releases/tag/v1.62)** [Pull Assets and GSplats](NIGHT_MODE.md) adds one-click shot analysis, glass texture conversion and experimental camera-based surface splats with live night windows and mesh fallback.
 

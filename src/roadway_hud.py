@@ -6,13 +6,13 @@ import math
 RW_FAMILY = dict(Road="Road", Rail="Rail", Highway="Highway", Expressway="Highway", Viaduct="Highway", Bridge="Highway")  # else Ramp
 RW_START = dict(  # what choosing a type sets; everything else keeps its value
     Road=dict(kind="Road", lanes=1, lane=3.6, shoulder=2.4, one_way=False, grade=8., radius=30., barrier=False, signs=False,
-              lights=True, paint=True),
+              lights=True, paint=True, rails=True),
     Highway=dict(kind="Highway", lanes=2, lane=3.6, shoulder=1.5, one_way=False, grade=6., radius=90., barrier=True, signs=True,
-                 lights=True, paint=True),
+                 lights=True, paint=True, rails=True),
     Ramp=dict(kind="Direct", lanes=1, lane=3.6, shoulder=1., one_way=True, grade=7., radius=55., barrier=False, signs=False,
-              lights=True, paint=True),
+              lights=True, paint=True, rails=True),
     Rail=dict(kind="Rail", lanes=1, lane=4.4, shoulder=.6, one_way=True, grade=3.5, radius=150., barrier=False, signs=False,
-              lights=False, paint=False))
+              lights=False, paint=False, rails=False))
 RW_COLORS = dict(rwAsphalt=(.20, .21, .24), rwWeathered=(.33, .30, .26), ballast=(.40, .37, .33), concrete=(.66, .65, .62),
                  metal=(.45, .52, .60), rwWhite=(.92, .91, .84), rwGold=(.98, .70, .15), rwGreen=(.05, .35, .22),
                  rwLamp=(1., .9, .6))
@@ -27,6 +27,7 @@ if QtCore is not None:
             self.shown, self.busy, self.serial, self.ix = False, True, None, None
             self.preview, self.marks, self.ground, self.eye = [], [], None, None
             self.rows, self.roads, self.widths, self.faces = {}, {}, {}, None
+            self.given = False  # the next height was set by hand, not taken from the road snapped to
             self.next, self.typed, self.type, self.op, self.hot = 0., "", "Road", "Draw", None
             self.frame = ZW.QFrame(self.parent)
             self.frame.setObjectName("zside")
@@ -134,10 +135,10 @@ if QtCore is not None:
             self.where = ZW.QLabel()
             layout.addRow(self.where)
             field("style", "Structure", self.m.RW_STYLES, "Automatic")
-            field("rise", "Tower / rise · m (0: auto)", value=0., limits=(0., 150.))
+            field("rise", "Rise · m (0 auto)", value=0., limits=(0., 150.))
             for k, t in (("thickness", "Deck depth · m"), ("spacing", "Pier spacing · m")):
                 field(k, t)
-            button(layout, "Same structure everywhere", self.same)
+            button(layout, "Use everywhere", self.same, "The whole road gets this structure")
             button(layout, "Automatic piers", self.auto_piers, "Forget the piers moved or removed by hand")
             layout = page("Point")
             field("index", "Point", value=1, limits=(1, 5000))
@@ -299,9 +300,23 @@ if QtCore is not None:
             self.editing, self.replace, self.group, self.center = None, "", "", None
             self.drag, self.snap, self.typed, self.hot, self.hosts = None, None, "", None, None
             self.label.hide()
+            if not self.given:
+                self.next = 0.
             for k in ("lift", "yaw"):
                 self.set(k, 0.)
+            self.presets(True)
             self.refresh()
+
+        def presets(self, on):
+            """The preset shapes a new interchange only."""
+            for w in [self.fields[k] for k in ("preset", "reach", "angle", "merge")]+self.turns:
+                w.setEnabled(on)
+
+        def unfocus(self):
+            """Keys go to the view again after a click in the panel: a focused field would take Page Up / Down and the digits."""
+            w = ZW.QApplication.focusWidget()
+            if w is not None and self.frame.isAncestorOf(w):
+                w.clearFocus()
 
         def kind(self, t):
             """Choose Road, Highway, Ramp or Rail: for the next road, or for the one being edited."""
@@ -320,6 +335,8 @@ if QtCore is not None:
 
         def tool(self, name):
             self.op = name
+            self.set("style", "Automatic")  # a new road does not take the bridge of the one edited last
+            self.set("rise", 0.)
             for k, b in self.actions.items():
                 b.setChecked(k == name)
             self.help.setText({
@@ -334,7 +351,7 @@ if QtCore is not None:
             if self.busy:
                 return
             if k == "height":
-                self._next = v
+                self._next, self.given = v, True
             elif k == "index" and self.controls:
                 self.point(min(len(self.controls), v)-1)
             elif k in ("x", "z", "y", "tx", "tz") and 0 <= self.active < len(self.controls):
@@ -357,7 +374,7 @@ if QtCore is not None:
                 self.center = [self.val("cx"), self.val("cz")]
             elif k == "profile" and v != "Manual" and self.op == "Edit":
                 self.ports = [None, None]
-            self.refresh()
+            self.again()
 
         def manual(self):
             """Heights are set by hand from here on: keep the ones the profile gave."""
@@ -441,6 +458,7 @@ if QtCore is not None:
                 self.point(self.active)
             else:
                 self.next += d
+                self.given = True
             self.again()
 
         def key(self, key):
@@ -569,7 +587,7 @@ if QtCore is not None:
                 if self.typed.strip("."):
                     L = float(self.typed)
                 return [round(last[0]+L*math.cos(a), 3), round(last[1]+L*math.sin(a), 3), h]
-            self.snap = self.find(p, ray, h or None)
+            self.snap = self.find(p, ray, h if h and self.given else None)
             if self.snap:
                 return list(self.snap["point"])
             if self.state.node.evalParm("ia_grid_snap"):
@@ -606,7 +624,7 @@ if QtCore is not None:
                 self.ends = [snap, None]
             self.controls.append(list(q))
             if snap:
-                self.next = q[2]
+                self.next, self.given = q[2], False
             self.typed = ""
             self.point(len(self.controls)-1)
 
@@ -640,6 +658,8 @@ if QtCore is not None:
             if ray is None:  # straight down
                 ray = ((p[0], (self.ground(*p) if self.ground else 0.)+300., p[1]), (0., -1., 0.))
             self.eye = tuple(ray[0])
+            if phase == "start" or self.op == "Draw" and self.controls:
+                self.unfocus()
             if phase == "hover":
                 self.last = (p, mods, pos, ray)
             if phase == "start":
@@ -736,13 +756,14 @@ if QtCore is not None:
             for i, q in enumerate(self.controls):
                 foot, top = self.world(q), self.arrow(q)
                 near.append((self.off(ray, foot), "move", i, foot))
-                near.append((self.off(ray, top), "height", i, top))
+                mid = [(a+b)*.5 for a, b in zip(foot, top)]  # the upper half of the arrow
+                near.append((self.near(ray, np.array([mid]), np.array([top]))[0], "height", i, top))
             for i, q in self.pier_marks():
                 near.append((self.off(ray, q), "pier", i, q))
             near = [t for t in near if t[0] < self.tol(t[3])]
             if near:
-                best = min(t[0] for t in near)  # seen from straight above the arrow hides its point: the point wins
-                _, kind, i, at = next(t for order in ("move", "pier", "height") for t in near if t[1] == order and t[0] <= best+1e-6)
+                # Seen from above the arrow hides its point: the point wins.
+                _, kind, i, at = min([t for t in near if t[1] != "height"] or near, key=lambda t: t[:2])
                 self.pier = i if kind == "pier" else -1
                 if kind == "pier":
                     if self.piers is None:
@@ -891,6 +912,7 @@ if QtCore is not None:
                 self.stats.setText("This interchange is attached to the streets it was placed on: use Edit on its ramps.")
                 return
             self.members = names
+            self.presets(False)
             spines = [self.roads[k] for k in names if self.rows[k]["rw"]["options"]["kind"] in ("Highway", "Expressway")]
             at = [self.m.rw_station(r, .5)[0] for r in spines] or [[float(v) for v in np.mean(self.roads[names[0]], 0)]]
             self.center = self.origin = [sum(p[i] for p in at)/len(at) for i in (0, 1)]

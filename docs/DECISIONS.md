@@ -337,3 +337,12 @@
 - Separate signal look from geometry and street lamps. Fast Preview explicitly limits lights on the stage, since Karma can still render proxy lights. Keep full lighting as the default.
 - Keep `look_on` for the built-in sun and dome. `look_emission` controls windows and signs separately. Gate each street lighting LOP with `lamp_master` to preserve the lamp and signal channels, animation and upstream caches. Only the optional Night and Dusk lamp schedule reads the selected mode.
 - Manhattan Aerial v008 references the shared HDA. Keep the v007 public snapshot marker for kit resolution. The layout LOP keeps proxy buildings out of renders. Remove the old daylight override and duplicate settings from the new scene only.
+
+### 1.63 development · Roads tool and speed
+
+- One tool owns roads and rails. Ground-level Road designs are written as ordinary streets (plus `draw`, and `replace` for a reshaped plan street) so they join the plan; raised ones, highways, ramps and rails keep the `rw` record with optional `sections` and `piers`. Saved roads need no conversion.
+- The live preview and the build share `rw_parts`, so what is shown is what is built. The fascia is left out of the preview: it lies 4 cm outside the deck side and flickers in the viewer.
+- Houdini's viewer spends about 1 ms per frame on each instanced light (547 lamps: 580 ms a frame, 13 ms without). `purpose=render` on the light does not help. The state sets the viewport's Instanced Light Limit to 0 while it runs and restores it on exit. Outside the state, lower that limit by hand.
+- A focused widget of the panel takes Page Up / Down and digits before `onKeyEvent`. The panel drops its focus when the mouse acts in the view.
+- Houdini's viewport ignores posted Qt mouse events. Test the tool with real input.
+- Road edits reuse paving cells, street dressing and lots of untouched tiles. `validate_incremental.py` compares a warm edit with a cold build byte for byte.

@@ -173,6 +173,8 @@ assert panel.drag[0] == "height", panel.drag
 panel.mouse("drag", (p[0], p[1]), ray=ray((top[0], top[1] + 5., top[2])))
 panel.mouse("end", (p[0], p[1]), ray=ray((top[0], top[1] + 5., top[2])))
 assert abs(panel.controls[1][2] - 20.) < .2, panel.controls[1]
+low, top = panel.world(panel.controls[1]), panel.arrow(panel.controls[1])
+assert panel.grab(p, panel.val("lanes") * 0, ray([a + .7 * (b - a) for a, b in zip(low, top)]))[0] == "height"  # its shaft
 click((p[0] + panel.controls[2][0]) / 2, zm, CTRL)
 assert len(panel.controls) == 5 and [s["style"] for s in panel.sections][1:3] == ["Cable-stayed"] * 2
 panel.pop()
@@ -299,4 +301,44 @@ print("mouse move with the solid preview of 700 m: %.0f ms" % ms)
 assert ms < 120
 panel.close()
 hud.close()
+# A height taken from a road is a suggestion: the next point still joins a lower road, and a new road starts on the ground.
+panel.tool("Draw")
+panel.given, panel.next = False, 10.
+assert panel.aim((1., 2.), ((1., 300., 2.), (0., -1., 0.)), ctx["QtCore"].Qt.NoModifier) is not None
+seen = []
+find, panel.find = panel.find, lambda p, ray, h: seen.append(h)
+for given in (False, True):
+    panel.given, panel.next = given, 10.
+    panel.aim((1., 2.), None, ctx["QtCore"].Qt.NoModifier)
+del panel.find
+assert seen == [None, 10.]
+panel.given, panel.next = False, 10.
+panel.reset()
+assert panel.next == 0. and panel.fields["preset"].isEnabled()
+panel.lift(1)
+panel.reset()
+assert panel.next == panel.val("step")
+for kind, rails in (("Rail", False), ("Road", True)):
+    panel.kind(kind)
+    assert panel.val("rails") == rails
+panel.lift(-1)
+panel.set("style", "Suspension")
+panel.tool("Draw")
+assert panel.val("style") == "Automatic"
+
+# F6 looks for the viewer again when a window covered it at the start.
+from types import SimpleNamespace
+opened = []
+stub = SimpleNamespace(edit_mode=False, shud=None, _hud_open=lambda: opened.append(1), _hud=lambda: None)
+ctx["CityState"]._toggle_edit(stub)
+assert opened and stub.edit_mode
+
+limits = [800, 800]
+views = [SimpleNamespace(settings=lambda i=i: SimpleNamespace(getInstancedLightLimit=lambda: limits[i],
+                                                              setInstancedLightLimit=lambda v: limits.__setitem__(i, v))) for i in (0, 1)]
+viewer = SimpleNamespace(scene_viewer=SimpleNamespace(viewports=lambda: views))
+ctx["CityState"]._lamp_limit(viewer, True)
+assert limits == [0, 0]
+ctx["CityState"]._lamp_limit(viewer, False)
+assert limits == [800, 800]
 print("OK road tool: snapping, streets, typed length, height, sections, piers, ramps, rail, interchange groups")

@@ -813,7 +813,7 @@ def rw_parts(f,frame,draft=False):
             beam("Median","concrete",at(a,0,.43),at(b,0,.43),.86,.44)
         for side in (-1,1):
             offset = side*(half-.17)
-            if f["elevated"]:
+            if f["elevated"] and not draft:  # 4 cm outside the deck: the two flicker in the viewer's overlay
                 beam("Fascia","concrete",at(a,offset,-thickness*.54),at(b,offset,-thickness*.54),thickness,.42)
             if o["rails"] and (f["elevated"] or not rail) and not opening(.5*(a+b),side):
                 beam("Guard","metal",at(a,offset,.81),at(b,offset,.81),.26,.18,True)

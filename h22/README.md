@@ -63,6 +63,7 @@ that its `$HIP/../` paths reach the repository root. To move a scene to another 
 |---|---|
 | `Streets/metropolaris_streets_v003.hip` | Wet asphalt, worn crossings, parking bays and Standard traffic. Use render purpose in Karma for paving detail. |
 | `Streets/metropolaris_streets.hip`, `Streets/metropolaris_streets_v002.hip` | earlier versions of the streets demo |
+| `Streets/metropolaris_road_tool_v001.hip` | 1.63: the Roads tool: a suspension bridge into a cloverleaf, an arch over a railway, a truss over the river. [Guide](../docs/REFERENCE.md#roads-bridges-and-railways-in-163) |
 | `Streets/metropolaris_roadways_v001.hip` | 1.57: editable highways, ramps, interchanges, bridges and elevated decks. [Roads guide](../docs/REFERENCE.md#roads-and-infrastructure-in-city-157-houdini-22) |
 | `Streets/metropolaris_roads.hip` | Road Draw: a diagonal avenue, a bypass and a service lane on a grid |
 | `Streets/metropolaris_markings.hip` | 1.35: textured streets, lane lines, stop lines, crosswalks and arrows painted by the road material, no marking geometry |

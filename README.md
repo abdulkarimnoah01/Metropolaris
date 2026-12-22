@@ -62,14 +62,16 @@ Use **launchers/Open Signals Demo.cmd** or open [Signals v002](h22/Traffic_Crowd
 
 [Traffic → Signals & Street Names](docs/REFERENCE.md#signals-and-street-names) controls the light output and name seed. The Plan tab now groups Blueprint, Ground & Water and Street Defaults & Paving. Use **F6 → E** to draw roads.
 
-## Roads and infrastructure in 1.57
+## Roads tool in 1.63 (in development)
 
-Open [Roadways v001](h22/Streets/metropolaris_roadways_v001.hip) in **Houdini 22**. Select `/stage/Roadways`, press **Enter** in Solaris and choose **Plan / Layout → Roads → Infrastructure**.
+Open [the Roads tool demo](h22/Streets/metropolaris_road_tool_v001.hip) in **Houdini 22** with City 1.63. Select `/stage/Roads`, press **Enter** in Solaris, then **F6**.
 
-- Draw highways, elevate viaducts and connect existing roads with ramps. Edit the profile, tangents, lanes and merge points before applying a change.
-- Place six [interchange presets or a custom junction](docs/REFERENCE.md#roads-and-infrastructure-in-city-157-houdini-22). Edit each spine or ramp after placement.
-- Build girder, arch, truss, suspension and cable-stayed bridges. Use **Default + Proxy** for placement and **Default + Render** for deck details.
-- City and Building ship together at 1.57. Building generation is unchanged. Existing nodes keep their saved versions.
+- Draw roads, highways, ramps and railways in the 3D view. The deck, piers and bridge structure follow the mouse, with length, grade and height at the cursor.
+- Set the height with **Page Up / Down** or the arrow on a point. Type a number for an exact length.
+- Choose girder, arch, truss, suspension or cable-stayed for each stretch. Move piers by hand.
+- Place an interchange, then move, raise and turn it as one. [Guide](docs/REFERENCE.md#roads-bridges-and-railways-in-163)
+
+The [1.57 roadways demo](h22/Streets/metropolaris_roadways_v001.hip) keeps City 1.57 and its **Infrastructure** panel.
 
 ### Also available since 1.56
 
@@ -120,7 +122,7 @@ Open [Roadways v001](h22/Streets/metropolaris_roadways_v001.hip) in **Houdini 22
 
 ### Also available since 1.48
 
-- Load a GeoJSON map in **Plan** and choose **OSM Adaptation → Full City Plan** to connect streets and regenerate parcels. **Connect Roads** joins two picked locations in Edit Mode.
+- Load a GeoJSON map in **Plan** and choose **OSM Adaptation → Full City Plan** to connect streets and regenerate parcels. **Connect Roads** opens the Roads tool to join them by hand.
 - On level GIS maps, **Automatic** now builds detailed sidewalks across the whole import. Use **Proxy** in Solaris for layout and **Render** in Karma for beveled slabs, curbs and hardware.
 - Choose **Pull Assets** per Key Zone or Vegetation layer, under **Dressing → Scatter Layer Assets**, or in **Crowds**. Multiple models can share a layer. Clearing and applying restores its defaults.
 

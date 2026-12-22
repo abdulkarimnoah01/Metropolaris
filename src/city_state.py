@@ -506,9 +506,11 @@ class CityState(object):
         self._overlays(force=True)
         self._handle(force=True)
         self._drop_filter(True)
+        self._lamp_limit(True)
 
     @guarded
     def onExit(self, kwargs):
+        self._lamp_limit(False)
         self.edit_mode = False
         self.stroke = None
         self._drop_filter(False)
@@ -542,6 +544,17 @@ class CityState(object):
         if self.hud is not None:
             self.hud.show(not self.hud_hidden and section_of(self._mode()) == "plan")
         self._hud()
+
+    def _lamp_limit(self, on):
+        """Lit street lamps are instanced lights, and Houdini's viewer spends about 1 ms a frame on each (547 lamps: 580 ms,
+        without them 13 ms). They stay off while the tool runs; Viewport Lights shows the nearest ones. Karma is not affected."""
+        for settings, limit in getattr(self, "lamp_limits", ()):
+            settings.setInstancedLightLimit(limit)
+        self.lamp_limits = []
+        if on and hasattr(self.scene_viewer, "viewports"):
+            for settings in (v.settings() for v in self.scene_viewer.viewports()):
+                self.lamp_limits.append((settings, settings.getInstancedLightLimit()))
+                settings.setInstancedLightLimit(0)
 
     # ----- 1.35 HUD overlay
     def _hud_open(self):
@@ -1527,11 +1540,16 @@ class CityState(object):
         p = self._ground(o, d)
         if mode in POINTS and self._roads_on(mode):
             panel = self.road_panel
-            if not panel or not panel.shown or p is None or dev.isMiddleButton() or dev.isRightButton():
+            if not panel or not panel.shown or dev.isMiddleButton() or dev.isRightButton():
                 return False
             view = panel.parent
             scale = view.devicePixelRatioF()
-            xz = (float(p[0]),float(p[2]))
+            if p is not None:
+                xz = (float(p[0]),float(p[2]))
+            elif panel.last:
+                xz = panel.last[0]  # the sky: a height arrow is dragged past the horizon
+            else:
+                return False
             mods = ((QtCore.Qt.ShiftModifier if dev.isShiftKey() else QtCore.Qt.NoModifier) |
                     (QtCore.Qt.ControlModifier if dev.isCtrlKey() else QtCore.Qt.NoModifier))
             args = mods, (dev.mouseX()/scale,view.height()-dev.mouseY()/scale), (tuple(map(float,o)),tuple(map(float,d)))
@@ -2377,6 +2395,7 @@ class CityState(object):
 
     def _toggle_edit(self):
         self.edit_mode = not self.edit_mode
+        self._hud_open()  # a window over the viewer at the start hid it from hud_drawable
         if self.shud is not None:
             self.shud.set_edit_mode(self.edit_mode)
         self._hud()

@@ -96,7 +96,38 @@ The green plates identify the intersecting road. Mapped names take priority. **S
 
 In **Plan & Layout → Plan**, expand **Blueprint**, **Ground & Water** or **Street Defaults & Paving** for project settings. Road drawing and infrastructure are in **F6 → E**. Use **F6 → W** for interactive zoning. **Districts** still controls automatic rings, colors and park distribution. Focus bounds appear when Sidewalk Detail is Focus Area. Sloped terrain uses basic walks.
 
+## Roads, bridges and railways in 1.63
+
+Open [the Roads tool demo](../h22/Streets/metropolaris_road_tool_v001.hip), select **/stage/Roads** and press **Enter** over the viewer. On another City node choose **Plan / Layout → Roads** (**F6**, then **E**). **Railways** (**F6**, then **U**) opens the same tool on Rail. The coast line is under **Shore**.
+
+**Draw**
+
+1. Choose **Road**, **Highway**, **Ramp** or **Rail** (keys 1 to 4 before the first point).
+2. Click the points. The deck, piers and structure shown are the ones that get built. The label shows length, grade, turn and height.
+3. Press **Page Up** or **Page Down** for the height of the next point, or hold Ctrl and turn the wheel. Type a number to lock the length. Hold Shift for 15° steps. Drag while placing a point to bend the road.
+4. Press **Enter** or **Apply** to build. **Backspace** removes the last point. **Esc** discards the draft. Each build is one undo step.
+
+A point near a road joins it: the label says *road end*, *road* or *crossing* before the click. A height set by hand crosses roads more than 2.5 m above or below it. A ramp between two roads needs only two clicks. A road that stays on the ground becomes an ordinary street with blocks and sidewalks.
+
+**Edit**
+
+- Click a road, then drag its points, or an arrow for the height. Ctrl click adds a point. Shift drag bends the road. **Point** has exact values, including the length to the point.
+- Click a stretch and open **Bridge** to choose its structure. *Automatic* takes a girder below 14 m or 70 m of span, then an arch (a truss for rail), cable-stayed from 160 m and suspension from 420 m. **Use everywhere** copies it to the whole road.
+- Drag a pier along the road, or press Delete to remove it. **Automatic piers** brings them back.
+- A street of the plan can be reshaped too. Remove the new one to get the original back.
+
+**Interchange**
+
+- Click to place a preset. On a crossing of two roads it uses those roads.
+- Click one that is there to take it as a group. Drag the centre, the arrow (height) or the round handle (turn). One attached to existing streets is edited ramp by ramp.
+
+The solid preview needs the Houdini VK or GL viewer; over Karma only the outline shows. If the panels are missing because a window covered the viewer, press **F6**.
+
+Grade, clearance, bend, building and water warnings are advice, not limits. Lit street lamps do not light the viewer while the tool is active; use **Lookdev → Lighting → Preview Lights in Viewport** for the nearest ones. Renders are not affected. Tunnels, opening bridges and costs are not part of the tool.
+
 ## Roads and Infrastructure in City 1.57 (Houdini 22)
+
+The panels described here were replaced in 1.63. Presets, link and finish settings work the same.
 
 Open [the roadways demo](../h22/Streets/metropolaris_roadways_v001.hip). Select **/stage/Roadways** and press **Enter** over the Solaris viewer. On another City 1.57 node choose **Plan / Layout → Roads → Infrastructure**. The keyboard route to Roads is **F6**, then **E**. **Streets** returns to the existing street, shore and railway tools. The Interactive tab also lists Infrastructure in the Draw menu.
 
@@ -207,10 +238,9 @@ cul-de-sacs. These streets are inferred. Inspect the plan before use. The report
 `metropolaris:adaptation` measures undirected ground connectivity before manual edits.
 With a tiled map only the loaded detail tiles receive topology repairs.
 
-Click **Connect Roads** under Plan or choose **Road → Draw → Connect Roads**.
-Enter the viewer state and turn on Edit Mode with F6. Red points mark open ends.
-Click two ground streets. The second click creates one undoable connection. Esc cancels the first point.
-Use Bridge across water.
+Click **Connect Roads** under Plan to open the [Roads tool](#roads-bridges-and-railways-in-163). Red points mark open ends.
+Click the two streets to join and press Enter. Raise the road with Page Up to cross water. Before 1.63 this was a
+separate two-click tool.
 
 **Pull Assets** opens the library for one model layer. Search by name or tag, check one or more
 thumbnails, then press **Apply to layer**. **Clear selection** followed by Apply restores automatic
@@ -731,7 +761,7 @@ assets (and ground decals), and the zone keeps them apart from the city's own st
   6 % to its Height (4 to 12 m, default 9), runs on its deck over what lies below and comes down; the deck stands on pillars. An
   interchange (Cloverleaf or Stack, one click, drag to turn it) is six roads: an upper highway on pillars, a lower highway on the
   ground and four ramps. Roads with several heights keep them in `ys`.
-- **Roads by Bezier in the viewport.** The Road tool has the Modes Points, Freehand (drag a stroke) and Bezier (click an anchor, drag to
+- **Roads by Bezier in the viewport** (before 1.63; now drag while placing a point in the [Roads tool](#roads-bridges-and-railways-in-163)). The Road tool has the Modes Points, Freehand (drag a stroke) and Bezier (click an anchor, drag to
   pull its handle, Enter finishes), and *Grid Snap*, in the viewport as well as in the Blueprint.
 - **Demolish takes anything.** In the viewport (Demolish, A) a click removes the building under the cursor or, when it stands in front, the
   street asset (a light, tree, car, person, furniture); the same click again brings it back. In the Blueprint the new last step

@@ -11,13 +11,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+SLOW = ("aerial", "midtown", "incremental", "crowds", "osm_adapt", "lighting")  # started first, so the last one ends sooner
 ROOT = Path(__file__).resolve().parents[1]
 HYTHON = os.environ.get("HYTHON", r"C:\Program Files\Side Effects Software\Houdini 22.0.368\bin\hython.exe")
 LOGS = ROOT / "cache" / "suites"
 
 
 def suites(names):
-    every = sorted(p for p in (ROOT / "tests").glob("validate_*.py") if p.name != "validate_release.py")
+    every = sorted((p for p in (ROOT / "tests").glob("validate_*.py") if p.name != "validate_release.py"),
+                   key=lambda p: (p.stem.removeprefix("validate_") not in SLOW, p.name))
     if not names:
         return every
     picked = [p for p in every if p.stem.removeprefix("validate_") in names or p.stem in names]

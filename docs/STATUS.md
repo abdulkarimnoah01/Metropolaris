@@ -16,7 +16,7 @@ Keep this file under 60 lines. Update it when a version is released or work star
   Keep workstation paths in local notes.
 
 ## In progress
-- Claude · City 1.63 performance and 3D road tool ([design](superpowers/specs/2026-12-22-road-tool-1.63-design.md)): src/, builders, road suites · 2026-12-22
+- City 1.63 performance and 3D Roads tool ([design](superpowers/specs/2026-12-22-road-tool-1.63-design.md)): built and committed locally, not pushed or released. All 24 suites pass. Drawing, height, length, snapping, bridges, railway and interchange groups checked in Houdini 22 (VK viewer); the demo rendered in Karma XPU. Ctrl wheel not checked by hand. Road edit on Manhattan 20 s, target was 10 s. · 2026-12-22
 
 ## Open items
 - Surface GSplats remain opt-in. On the private close-up, three matched XPU runs gave median 33.85 s hybrid vs 32.57 s mesh while the aerial built. Trained MCMC splats, full aerial rendering and the 4K motion study remain unverified.
