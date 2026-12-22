@@ -113,10 +113,10 @@ parent = W.QWidget()
 parent.resize(1360,820)
 parent.show()
 hud = ctx["HudOverlay"](parent)
-state = SimpleNamespace(node=n,hud=hud,shud=None,_m=lambda:m,_authored=read,_index=cook,_write=write,_redraw=lambda:None)
+state = SimpleNamespace(node=n,hud=hud,shud=None,_m=lambda:m,_authored=read,_index=cook,_write=write,_redraw=lambda:None,
+                        _terrain=lambda:None,_cell=lambda:100.)
 panel = ctx["RoadHud"](state)
 panel.show(True)
-panel.switch(1)
 app.processEvents()
 panel.tool("Edit")
 panel.load("ar_003")
@@ -131,24 +131,6 @@ assert ix["road_cache"]=={"built":1,"reused":14},ix["road_cache"]
 assert not ix["rebuilt_tiles"],ix["rebuilt_tiles"]
 assert before-after and all("/ar_003/" in p for p in before-after)
 print("Lights edit",ix["road_cache"],"city tiles",ix["rebuilt_tiles"])
-panel.tool("Draw")
-panel.mouse("start",(10.,50.))
-panel.mouse("end",(10.,50.))
-panel.mouse("start",(200.,230.))
-panel.mouse("end",(200.,230.))
-assert len(panel.preview)==1
-panel.insert()
-panel.fields["y"].setValue(12.)
-assert max(p[2] for p in panel.preview[0]["samples"])>=11.9
-panel.tool("Connect")
-panel.mouse("start",(-300.,0.))
-panel.mouse("start",(0.,300.))
-assert len(panel.preview)==1
-panel.tool("Junction")
-panel.fields["preset"].setCurrentText("Diamond")
-panel.mouse("start",(0.,0.))
-panel.mouse("end",(0.,0.))
-assert len(panel.preview)==6
 panel.close()
 hud.close()
 n.setParms(dict(plan_source="grid",grid_sizex=400,grid_sizey=400,grid_blockx=100,grid_blocky=100,

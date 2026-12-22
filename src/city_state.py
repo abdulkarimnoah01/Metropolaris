@@ -72,9 +72,8 @@ HINTS = {"lookdev": [("Light the lamps and signals from the Lookdev HUD", "click
          "height": [("Raise", "LMB drag"), ("Lower", "Ctrl LMB drag"), ("Reset to the generated height", "Shift LMB drag")],
          "demolish": [("Demolish a building, light, tree, car, person or furniture (again: restore)", "LMB click or drag")],
          "lock": [("Lock (on a locked building: unlock)", "LMB click or drag")],
-         "road": [("Add a point (snaps to streets); Freehand: drag a stroke; Bezier: drag to pull a handle", "LMB"),
-                  ("Finish the line (Points, Bezier)", "Enter"), ("Remove the last point", "Backspace"),
-                  ("Snap the angle to 15 degrees", "Shift"), ("Delete the street under the mouse", "Ctrl LMB")],
+         "road": [("Draw a shore: add a point; Freehand: drag a stroke; Bezier: drag to pull a handle", "LMB"),
+                  ("Finish the line", "Enter"), ("Remove the last point", "Backspace"), ("Back to the roads", "Roads button")],
          "density": [("Build more lots", "LMB drag"), ("Build fewer lots", "Ctrl LMB drag"), ("Reset to the zone's share", "Shift LMB drag")],
          "district": [("Paint the building or its block", "LMB click or drag"), ("Clear it again", "Ctrl LMB click or drag"),
                       ("Choose the zone", "1-7"), ("Building / Block", "Districts tab")],
@@ -92,10 +91,7 @@ HINTS = {"lookdev": [("Light the lamps and signals from the Lookdev HUD", "click
                   ("Model, Reset, Delete", "Interactive tab")],
          "emitter": [("Add an emitter on a roof or the ground", "LMB"), ("Select an emitter", "LMB on it"),
                      ("Move it", "LMB drag"), ("Remove the selected emitter", "X")],
-         "rail": [("Add a point; Freehand: drag a stroke; Bezier: drag to pull a handle", "LMB"),
-                  ("Finish the line (Points, Bezier)", "Enter"), ("Remove the last point", "Backspace"),
-                  ("Snap the angle to 15 degrees", "Shift"), ("Delete the railway under the mouse", "Ctrl LMB"),
-                  ("Bed width, line mode, Grid Snap", "Interactive tab")],
+         "rail": [("Add a point", "LMB"), ("Build", "Enter"), ("Height", "Page Up / Down")],
          "veg": [("Pick green areas (drag: every area touched; Shift adds, Ctrl takes off, empty ground clears)", "LMB"),
                  ("Draw a new green area (Draw Area tool)", "LMB drag"), ("Scatter the picked areas: Scatter Selected on the tool bar", "HUD"),
                  ("Without the HUD: give an area the Planting (Ctrl takes it off), draw on empty ground, choose the Planting", "LMB / " + "1-9")],
@@ -229,26 +225,6 @@ def points_geo(pts):
     return geo
 
 
-def road_ghost_geo(pts, width):
-    """The ghost of a road being drawn: its centre line and both edges, 0.6 m above the ground."""
-    geo = hou.Geometry()
-    pts = np.asarray(pts, np.float64)
-    if len(pts) < 2:
-        return geo
-    d = np.diff(pts, axis=0)
-    d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-    seg_n = np.stack([-d[:, 1], d[:, 0]], 1)
-    n = np.vstack([seg_n[:1], seg_n[:-1] + seg_n[1:], seg_n[-1:]])  # a vertex takes the mean of its segments' normals
-    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
-    for off in (0.0, width / 2, -width / 2):
-        q = pts + n * off
-        made = geo.createPoints([(float(x), .6, float(z)) for x, z in q])
-        poly = geo.createPolygon(is_closed=False)
-        for p in made:
-            poly.addVertex(p)
-    return geo
-
-
 def outline_geo(polys, closed=True):
     """Closed outlines of the polygons [[(x, z), ...], ...], 0.7 m above the ground."""
     geo = hou.Geometry()
@@ -352,9 +328,6 @@ if QtCore is not None:
             if hud is None or not hud.alive():
                 return False
             view = hud.parent
-            roads = getattr(self.state,"road_panel",None)
-            if roads and roads.shown and obj==roads.canvas:
-                return True
             planner = getattr(self.state, "planner", None)
             if planner and planner.active and obj == planner.canvas:
                 return True
@@ -451,7 +424,6 @@ class CityState(object):
         self.road_press = False
         self.road_free = None  # 1.36 Freehand: the stroke being dragged, [(x, z)]
         self.road_anchors, self.road_pull = [], False  # 1.36 Bezier: [x, z, handle dx, handle dz] anchors; True while a handle is dragged
-        self.road_ic = None  # 1.36 Interchange: [x, z, yaw] while it is dragged
         self.asset, self.assets = None, []  # 1.36 Demolish: the street asset under the mouse (pick_asset), and those of the stroke
         self.road_key = None  # (index serial) of the snap arrays below
         self.snap_kind = None
@@ -473,7 +445,6 @@ class CityState(object):
         self.ghost = hou.GeometryDrawable(scene_viewer, G.Line, "metropolaris_road_ghost")
         self.loose = hou.GeometryDrawable(scene_viewer, G.Point, "metropolaris_open_roads")
         self.loose.setParams({"color1": hou.Vector4((1., .16, .06, 1.)), "radius": 7.})
-        self.connect_key = None
         self.snapmark = hou.GeometryDrawable(scene_viewer, G.Point, "metropolaris_road_snap")
         self.ghost.setParams({"color1": hou.Vector4((1.0, .85, .1, 1.0)), "line_width": 2.0})
         self.linkroad = hou.GeometryDrawable(scene_viewer, G.Line, "metropolaris_linked_road")  # 1.21: picked on the map
@@ -927,7 +898,8 @@ class CityState(object):
     # ----- drawing
     def _drawables(self):
         return ([self.ring, self.hbox, self.sbox, self.locked, self.gone, self.ovr, self.marks, self.ghost, self.snapmark, self.loose,
-                 self.linkroad, self.parks, self.phover, self.kzd, self.kzs, self.kzx, self.kzm] + list(self.cells.values()) + list(self.ems.values()))
+                 self.linkroad, self.parks, self.phover, self.kzd, self.kzs, self.kzx, self.kzm] + list(self.cells.values()) + list(self.ems.values())
+                + ([self.road_panel.faces] if self.road_panel and self.road_panel.faces else []))
 
     def _park_rings(self, ids):
         """1.38: the rings of the green areas `ids` of the last build."""
@@ -1159,7 +1131,7 @@ class CityState(object):
         if self.node is None:  # a draw before onEnter
             return
         if self.road_panel:
-            if self._mode()!="road" or self._rt()!="infrastructure":
+            if not self._roads_on(self._mode()):
                 self._hud()
             elif self.road_panel.shown:
                 self.road_panel.layout()
@@ -1208,14 +1180,18 @@ class CityState(object):
         return "%s  %s %s  %s%s" % (info["id"], info["category"], info["type"], os.path.basename(info["model_file"]) or info["model"],
                                     "  (swapped)" if info["swapped"] else "")
 
-    def _open_infrastructure(self):
+    def _roads_on(self, mode):
+        """The Roads tool (1.63) has the view: every road and rail tool but the shore line."""
+        return mode == "rail" or mode == "road" and self.node.parm("ia_road_type").evalAsString() != "shore"
+
+    def _open_roads(self):
         self._road_clear()
-        self.node.parm("ia_road_type").set("infrastructure")
+        self.node.parm("ia_road_type").set("road")
         self._hud()
 
     def _road_workspace(self,mode):
-        on = mode=="road" and self.hud is not None
-        active = on and self._rt()=="infrastructure"
+        on = mode in POINTS and self.hud is not None
+        active = on and self._roads_on(mode)
         shown = not self.hud_hidden and not self.interrupted
         if self.road_panel and not active:
             self.road_panel.close()
@@ -1223,9 +1199,9 @@ class CityState(object):
             if self.hud:
                 self.hud.show(shown and section_of(mode)=="plan")
         if on and not self.road_launcher:
-            self.road_launcher = QtWidgets.QPushButton("Infrastructure   ›",self.hud.parent)
+            self.road_launcher = QtWidgets.QPushButton("Roads   ›",self.hud.parent)
             self.road_launcher.setStyleSheet(ZCSS+"QPushButton { color:#ffcc73; background:#281e11; text-align:center; }")
-            self.road_launcher.clicked.connect(self._open_infrastructure)
+            self.road_launcher.clicked.connect(self._open_roads)
         if self.road_launcher:
             self.road_launcher.setVisible(bool(on and not active and shown))
             if on:
@@ -1234,19 +1210,16 @@ class CityState(object):
         if active:
             if not self.road_panel:
                 self.road_panel = RoadHud(self)
+                self.road_mode = None
+            if mode != self.road_mode:  # the Railway key opens the tool on Rail
+                self.road_panel.kind("Rail" if mode == "rail" else "Road")
+                self.road_mode = mode
             self.road_panel.show(shown)
-            self.scene_viewer.setPromptMessage("Infrastructure  |  Click to draw   •   Shift-drag tangent   •   Enter apply   •   Esc cancel")
+            self.scene_viewer.setPromptMessage("Roads  |  Click to draw   •   Page Up / Down height   •   Type a length   •   Enter builds   •   Esc cancels")
         return active
 
     def _hud(self):
         mode = self._mode()
-        connecting = mode == "road" and self._rt() == "connect"
-        if connecting != getattr(self, "connecting", False):
-            self._road_clear()
-            self.connecting = connecting
-        if connecting:
-            self._connection_arrays()
-        self.loose.show(connecting and bool(self.open_ends))
         if self.hud is not None and not self.hud.alive():  # its viewer pane was closed: back to the native HUD
             self.hud = None
             self._legend_suppress(False)
@@ -1280,18 +1253,10 @@ class CityState(object):
             vals["v_brush"] = "%.3g m / %.2f" % (self.node.evalParm("ia_radius"), self.node.evalParm("ia_strength"))
         snapped = "  (on a %s)" % self.snap_kind if self.snap_kind else ""
         if mode in POINTS:
-            cls = self.node.parm("ia_road_class").evalAsString()
-            rtype = self._rt()
-            what = {"infrastructure":"Infrastructure", "connect": "Connect Roads", "road": "%s %g m" % (cls, self._m().ROAD_WIDTHS[cls]), "bridge": "bridge %g m up" % self.node.evalParm("ia_road_h"),
-                    "rail": "railway %g m" % self.node.evalParm("ia_rail_w"),
-                    "interchange": "%s interchange, %g m up" % (self.node.parm("ia_ikind").evalAsString(), self.node.evalParm("ia_road_h")),
-                    "shore": "shore, beach %g m, sea %s" % (self.node.evalParm("ia_shore_beach"), "all round" if self.node.evalParm("ia_shore_island")
-                                                          else self.node.parm("ia_shore_side").evalAsString())}[rtype]
-            vals["v_road"] = "%s, %s, %d points, snap %g m%s%s" % (what, self._rm(), len(self.road_pts) + len(self.road_anchors),
-                                                                 self.node.evalParm("ia_snap"),
-                                                                 ", grid" if self.node.evalParm("ia_grid_snap") else "", snapped)
-        if connecting:
-            vals["v_road"] = "%d open ends  /  Pick %s street" % (len(self.open_ends), "second" if self.road_pts else "first")
+            n = self.node
+            vals["v_road"] = "shore, beach %g m, sea %s, %s, %d points%s" % (
+                n.evalParm("ia_shore_beach"), "all round" if n.evalParm("ia_shore_island") else n.parm("ia_shore_side").evalAsString(),
+                n.parm("ia_road_mode").evalAsString(), len(self.road_pts) + len(self.road_anchors), snapped)
         if mode == "stamp":
             vals["v_stamp"] = self.stamp_info
         if mode == "override":
@@ -1328,9 +1293,6 @@ class CityState(object):
                         model["selection"] = len(self.plan_ids)
                         model["locked"] = bool(self.plan_ids) and all(i in a["locked"] for i in self.plan_ids)
                         model["copied"] = bool(self.plan_copy)
-                    if connecting:
-                        model["card"].update(title="Connect Roads", hints=[("Pick two streets", "LMB"),
-                                                ("Open ends", "red"), ("Cancel", "Esc")])
                     self.hud.update(model, legend)
                 else:
                     self.scene_viewer.hudInfo(values=vals)
@@ -1361,9 +1323,6 @@ class CityState(object):
         if mode in ("zone", "density", "district") and self.node.parm("zone_mode").evalAsString() == "off":
             warn = " Zoning is Off (Districts tab): this shows once it is Automatic or Painted."
         hint = "EDIT ON  Esc to exit" if self.edit_mode else "F6 Edit Mode"
-        if connecting:
-            self.scene_viewer.setPromptMessage(hint + "  |  Connect Roads  /  " + vals["v_road"] + "  /  Esc cancels")
-            return
         self.scene_viewer.setPromptMessage(hint + "  |  Metropolaris %s: %s.%s" % (LABELS[mode], "; ".join("%s %s" % (b, a_) for a_, b in HINTS[mode]), warn))
 
     # ----- 1.32 Deploy Asset: an asset dragged from the Library panel onto a building
@@ -1566,17 +1525,19 @@ class CityState(object):
         R = hou.uiEventReason
         o, d = self._ray(ev)
         p = self._ground(o, d)
-        if mode=="road" and self._rt()=="infrastructure":
+        if mode in POINTS and self._roads_on(mode):
             panel = self.road_panel
-            if not panel or not panel.shown or panel.view!=2 or p is None:
+            if not panel or not panel.shown or p is None or dev.isMiddleButton() or dev.isRightButton():
                 return False
-            if dev.isMiddleButton() or dev.isRightButton():
-                return False
-            phase = {R.Start:"start",R.Active:"drag",R.Changed:"end",R.Picked:"start"}.get(reason,"hover")
-            panel.mouse(phase,(float(p[0]),float(p[2])),QtCore.Qt.ShiftModifier if dev.isShiftKey() else 0,
-                        dev.mouseY(),(o,d))
+            view = panel.parent
+            scale = view.devicePixelRatioF()
+            xz = (float(p[0]),float(p[2]))
+            mods = ((QtCore.Qt.ShiftModifier if dev.isShiftKey() else QtCore.Qt.NoModifier) |
+                    (QtCore.Qt.ControlModifier if dev.isCtrlKey() else QtCore.Qt.NoModifier))
+            args = mods, (dev.mouseX()/scale,view.height()-dev.mouseY()/scale), (tuple(map(float,o)),tuple(map(float,d)))
+            panel.mouse({R.Start:"start",R.Active:"drag",R.Changed:"end",R.Picked:"start"}.get(reason,"hover"),xz,*args)
             if reason==R.Picked:
-                panel.drag = None
+                panel.mouse("end",xz,*args)
             return True
         if mode == "zone" and self.planner:
             return self.planner.active and self.planner.native_mouse(reason, dev, p, o, d)
@@ -1988,7 +1949,7 @@ class CityState(object):
         self._hud()
         return True
 
-    # ----- Road Draw (1.15)
+    # ----- Shore (1.36): the coast line of the Road tool; every road is drawn by RoadHud (1.63)
     def _road_arrays(self, ix):
         """Street segments and snap points (street ends and junctions) of the last build, kept until it changes."""
         key = None if ix is None else ix["serial"]
@@ -1998,30 +1959,6 @@ class CityState(object):
         # 1.21: shared with the Blueprint map (metropolaris.road_snap_arrays / snap_plan_point)
         self.sa, self.sb, self.sr, self.sw, self.sv = self._m().road_snap_arrays(ix["roads"] if ix else ())
 
-    def _snap(self, p, shift):
-        """The point a click at p (x, z) adds: a street end or junction, else the nearest point of a street (within Snap
-        Distance), else (Shift) the 15 degree direction from the last point, else p itself."""
-        self._road_arrays(self._index())
-        x, z, self.snap_kind = self._m().snap_plan_point((self.sa, self.sb, self.sr, self.sw, self.sv), p[0], p[1],
-                                                         self.node.evalParm("ia_snap"), self.road_pts[:1])
-        if self.snap_kind:
-            return np.array((x, z), np.float64)
-        if shift and self.road_pts:
-            o = np.array(self.road_pts[-1], np.float64)
-            v = p - o
-            step = np.radians(15.0)
-            ang = np.round(np.arctan2(v[1], v[0]) / step) * step
-            self.snap_kind = "angle"
-            return o + np.hypot(v[0], v[1]) * np.array([np.cos(ang), np.sin(ang)])
-        self.snap_kind = None
-        return p
-
-    def _rt(self):
-        return "rail" if self._mode() == "rail" else self.node.parm("ia_road_type").evalAsString()
-
-    def _rm(self):
-        return self._rt() if self._rt() in ("connect", "interchange") else self.node.parm("ia_road_mode").evalAsString()
-
     def _cell(self):
         """The boundary's cell size (the Grid Snap grid), read again only when the authored data changes."""
         text = self.node.evalParm("authored")
@@ -2029,52 +1966,22 @@ class CityState(object):
             self.cell_key, self.cell_size = text, float(self._m().authored_load(text)["site"].get("cell", self._m().FILL_CELL))
         return self.cell_size
 
-    def _connection_arrays(self):
-        ix = self._index()
-        if ix is None:
-            self.open_ends = []
-            return None
-        if self.connect_key != ix["serial"]:
-            self.connect_key = ix["serial"]
-            self.connect_arrays, self.open_ends = self._m().connection_data(ix)
-            self.loose.setGeometry(points_geo([(x, .7, z) for x, z in self.open_ends]) if self.open_ends else hou.Geometry())
-        return self.connect_arrays
-
-    def _road_q(self, p, shift):
-        """The ground point (x, z) a click at p adds: on the cell grid with Grid Snap, else the street snap (not for a shore)."""
-        if p is None:
-            return None
-        pp = np.array([p[0], p[2]])
-        if self._rt() == "connect":
-            arrays = self._connection_arrays()
-            if arrays is None:
-                return None
-            x, z, self.snap_kind = self._m().snap_plan_point(arrays, *pp, self.node.evalParm("ia_snap"))
-            return np.array([x, z]) if self.snap_kind else None
-        if self.node.evalParm("ia_grid_snap"):
-            c = self._cell()
-            self.snap_kind = "grid"
-            return np.round(pp / c) * c
-        if self._rt() in ("shore", "rail"):  # a coast or a railway never snaps onto a street
-            self.snap_kind = None
-            return pp
-        return self._snap(pp, shift)
-
     def _road_mouse(self, reason, dev, p, ix):
         R = hou.uiEventReason
-        q = self._road_q(p, dev.isShiftKey())
-        mode = self._rm()
-        xz = None if q is None else (float(q[0]), float(q[1]))
+        xz = None if p is None else (float(p[0]), float(p[2]))
+        if xz and self.node.evalParm("ia_grid_snap"):
+            c = self._cell()
+            xz = tuple(round(v / c) * c for v in xz)
+        self.snap_kind = "grid" if xz and self.node.evalParm("ia_grid_snap") else None
+        mode = self.node.parm("ia_road_mode").evalAsString()
         if reason == R.Start and dev.isLeftButton():
-            self.road_press, self.road_ctrl = True, dev.isCtrlKey()
-            if xz is not None and not self.road_ctrl:
+            self.road_press = True
+            if xz is not None:
                 if mode == "freehand":
                     self.road_free = [xz]
                 elif mode == "bezier":
                     self.road_anchors.append([xz[0], xz[1], 0.0, 0.0])
                     self.road_pull = True
-                elif mode == "interchange":
-                    self.road_ic = [xz[0], xz[1], 0.0]
         elif reason == R.Active and xz is not None:
             if self.road_free is not None:
                 if np.hypot(xz[0] - self.road_free[-1][0], xz[1] - self.road_free[-1][1]) >= 3.0:
@@ -2082,20 +1989,9 @@ class CityState(object):
             elif self.road_pull and self.road_anchors:
                 a = self.road_anchors[-1]
                 a[2], a[3] = xz[0] - a[0], xz[1] - a[1]
-            elif self.road_ic is not None and np.hypot(xz[0] - self.road_ic[0], xz[1] - self.road_ic[1]) >= 5.0:
-                self.road_ic[2] = float(np.arctan2(xz[1] - self.road_ic[1], xz[0] - self.road_ic[0]))
         elif reason in (R.Changed, R.Picked) and (self.road_press or reason == R.Picked):
-            ctrl = self.road_ctrl if self.road_press else dev.isCtrlKey()
-            pressed, self.road_press = self.road_press, False
-            if mode == "connect":
-                if xz is not None and not ctrl:
-                    self._road_point(xz)
-                    if len(self.road_pts) == 2:
-                        self._road_commit(list(self.road_pts))
-                        return True
-            elif ctrl:
-                self._road_delete(None if p is None else np.array([p[0], p[2]]), ix)
-            elif self.road_free is not None:
+            self.road_press = False
+            if self.road_free is not None:
                 free, self.road_free = self.road_free, None
                 spread = max(np.hypot(f[0] - free[0][0], f[1] - free[0][1]) for f in free)
                 if len(free) > 3 and spread >= 15.0:
@@ -2104,16 +2000,11 @@ class CityState(object):
                     self._road_point(free[0])
             elif self.road_pull:
                 self.road_pull = False
-            elif self.road_ic is not None:
-                ic, self.road_ic = self.road_ic, None
-                self._road_interchange(ic)
             elif xz is not None and mode == "bezier":
                 self.road_anchors.append([xz[0], xz[1], 0.0, 0.0])
-            elif xz is not None and mode == "interchange":
-                self._road_interchange([xz[0], xz[1], 0.0])
             elif xz is not None:
                 self._road_point(xz)
-        self._road_draw(q)
+        self._road_draw(xz)
         self._hud()
         return True
 
@@ -2122,125 +2013,55 @@ class CityState(object):
             self.road_pts.append((float(xz[0]), float(xz[1])))
 
     def _road_draw(self, q):
-        t, mode = self._rt(), self._rm()
         cur = [(float(q[0]), float(q[1]))] if q is not None else []
         self.ghost.setParams({"color1": hou.Vector4(YELLOW), "line_width": 2.0})
-        m = self._m()
-        geo, show = None, False
-        if mode == "interchange":
-            c = self.road_ic or (cur[0] + (0.0,) if cur else None)
-            if c is not None:
-                cs, sn = np.cos(c[2]), np.sin(c[2])
-                polys = [[(c[0] + x * cs - z * sn, c[1] + x * sn + z * cs) for x, z in r["pts"]]
-                         for r in m.interchange_roads(self.node.parm("ia_ikind").evalAsString(), self.node.evalParm("ia_road_h"))]
-                geo, show = outline_geo(polys, False), True
-        elif mode == "bezier" and self.road_anchors:
+        if self.road_anchors:
             anchors = [(x, z, -hx, -hz, hx, hz) for x, z, hx, hz in self.road_anchors] + [(c[0], c[1], 0, 0, 0, 0) for c in cur if not self.road_pull]
             try:
-                pts = m.bezier_flatten(anchors)
+                pts = self._m().bezier_flatten(anchors)
             except ValueError:
                 pts = [tuple(a[:2]) for a in self.road_anchors]
             handles = [[(x - hx, z - hz), (x + hx, z + hz)] for x, z, hx, hz in self.road_anchors if hx or hz]
-            geo, show = outline_geo([pts] + handles, False), len(pts) >= 2
+            self.ghost.setGeometry(outline_geo([pts] + handles, False))
         else:
-            pts = (self.road_free if self.road_free is not None else list(self.road_pts) + cur)
-            if t == "shore":
-                geo, show = outline_geo([pts], bool(self.node.evalParm("ia_shore_island"))), len(pts) >= 2
-            else:
-                cls = self.node.parm("ia_road_class").evalAsString()
-                geo, show = road_ghost_geo(pts, {"bridge": 14.0, "rail": self.node.evalParm("ia_rail_w")}.get(t) or m.ROAD_WIDTHS[cls]), len(pts) >= 2
-        self.ghost.setGeometry(geo if geo is not None else hou.Geometry())
-        self.ghost.show(show)
-        if q is not None and self.snap_kind:
-            color = {"point": (.3, 1.0, .4, 1.0), "street": (.25, .6, 1.0, 1.0), "angle": (1.0, .85, .1, 1.0),
-                     "grid": (1.0, 1.0, 1.0, 1.0)}[self.snap_kind]
-            self.snapmark.setParams({"color1": hou.Vector4(color), "radius": 6.0})
-            self.snapmark.setGeometry(points_geo([(q[0], .7, q[1])]))
-            self.snapmark.show(True)
-        else:
-            self.snapmark.show(False)
+            pts = self.road_free if self.road_free is not None else list(self.road_pts) + cur
+            self.ghost.setGeometry(outline_geo([pts], bool(self.node.evalParm("ia_shore_island"))))
+        self.ghost.show(len(pts) >= 2)
+        self.snapmark.show(False)
 
     def _road_clear(self):
         self.road_pts, self.road_press, self.snap_kind = [], False, None
-        self.road_free, self.road_anchors, self.road_pull, self.road_ic = None, [], False, None
+        self.road_free, self.road_anchors, self.road_pull = None, [], False
         self.ghost.show(False)
         self.snapmark.show(False)
 
     def _road_finish(self):
-        """Enter: the Bezier anchors, else the clicked points, become the road (or bridge, or shore)."""
+        """Enter: the Bezier anchors, else the clicked points, become the shore."""
         if self.road_anchors:
             a, self.road_anchors, self.road_pull = self.road_anchors, [], False
             if len(a) < 2:
-                self.scene_viewer.setPromptMessage("Metropolaris Road Draw: a Bezier line needs two anchors.")
+                self.scene_viewer.setPromptMessage("Metropolaris Shore: a Bezier line needs two anchors.")
                 return
             return self._road_commit(self._m().bezier_flatten([(x, z, -hx, -hz, hx, hz) for x, z, hx, hz in a]))
-        need = 3 if self._rt() == "shore" and self.node.evalParm("ia_shore_island") else 2
+        need = 3 if self.node.evalParm("ia_shore_island") else 2
         if len(self.road_pts) < need:
-            self.scene_viewer.setPromptMessage("Metropolaris Road Draw: click at least %d points, then press Enter." % need)
+            self.scene_viewer.setPromptMessage("Metropolaris Shore: click at least %d points, then press Enter." % need)
             return
         self._road_commit(list(self.road_pts))
 
-    def _write_new(self, fn, label, done):
-        """Run `fn(a)` on the authored data and write it; a ValueError (a shore that crosses itself) is shown, nothing written."""
-        m = self._m()
-        a = m.authored_load(self.node.evalParm("authored"))
-        try:
-            what = fn(m, a)
-        except ValueError as e:
-            self._road_clear()
-            self.scene_viewer.setPromptMessage("Metropolaris Road Draw: %s." % e)
-            return
-        self._road_clear()
-        self._write(a, label)
-        self.scene_viewer.setPromptMessage("Metropolaris: %s." % done(what))
-
     def _road_commit(self, pts):
-        t, n = self._rt(), self.node
-        n_pts = len(pts)
-        if t == "connect":
-            ix, cls = self._index(), n.parm("ia_road_class").evalAsString()
-            return self._write_new(lambda m, a: m.connect_roads(a, ix, pts, cls), "Connect Roads",
-                                   lambda rid: "connected streets with %s" % rid)
-        if t == "bridge":
-            return self._write_new(lambda m, a: m.authored_bridge_add(a, pts, h=n.evalParm("ia_road_h")), "Bridge",
-                                   lambda rid: "bridge %s built (%d points)" % (rid, n_pts))
-        if t == "shore":
-            return self._write_new(lambda m, a: m.authored_shore_add(a, pts, water=n.parm("ia_shore_side").evalAsString(),
-                                                                     beach=n.evalParm("ia_shore_beach"),
-                                                                     closed=bool(n.evalParm("ia_shore_island"))), "Shore",
-                                   lambda rid: "shore %s built (%d points)" % (rid, n_pts))
-        if t == "rail":
-            r, wd = self._m().BLUEPRINT_ROADS["rail"], n.evalParm("ia_rail_w")
-            return self._write_new(lambda m, a: m.authored_add_road(a, pts, r["cls"], w=wd, kind="rail"), "Railway",
-                                   lambda rid: "railway %s built (%d points)" % (rid, n_pts))
-        cls = n.parm("ia_road_class").evalAsString()
-        return self._write_new(lambda m, a: m.authored_add_road(a, pts, cls), "Road Draw",
-                               lambda rid: "road %s built (%d points)" % (rid, n_pts))
-
-    def _road_interchange(self, ic):
-        n = self.node
-        kind, h = n.parm("ia_ikind").evalAsString(), n.evalParm("ia_road_h")
-        return self._write_new(lambda m, a: m.authored_interchange_add(a, ic[0], ic[1], ic[2], kind, h), "Interchange",
-                               lambda ids: "%s interchange built (%d roads)" % (kind, len(ids)))
-    def _road_delete(self, p, ix):
-        self._road_arrays(ix)
-        if p is None or not len(self.sa):
-            return
-        d, _ = seg_nearest(p, self.sa, self.sb)
-        i = int(np.argmin(d))
-        rid, _, w, mine = ix["roads"][self.sr[i]][:4]
-        if d[i] > w / 2 + 3:
-            self.scene_viewer.setPromptMessage("Metropolaris Road Draw: no street under the mouse.")
-            return
-        m = self._m()
-        a = m.authored_load(self.node.evalParm("authored"))
+        """Write the shore; a ValueError (one that crosses itself) is shown, nothing written."""
+        n, m = self.node, self._m()
+        a = m.authored_load(n.evalParm("authored"))
+        self._road_clear()
         try:
-            m.authored_remove_road(a, rid)
-        except ValueError as e:  # the map is older than the authored data
-            self.scene_viewer.setPromptMessage("Metropolaris Road Draw: %s." % e)
+            rid = m.authored_shore_add(a, pts, water=n.parm("ia_shore_side").evalAsString(), beach=n.evalParm("ia_shore_beach"),
+                                       closed=bool(n.evalParm("ia_shore_island")))
+        except ValueError as e:
+            self.scene_viewer.setPromptMessage("Metropolaris Shore: %s." % e)
             return
-        self._write(a, "Delete Road")
-        self.scene_viewer.setPromptMessage("Metropolaris: street %s deleted%s." % (rid, "" if mine else " (a street of the plan, kept in roads_removed)"))
+        self._write(a, "Shore")
+        self.scene_viewer.setPromptMessage("Metropolaris: shore %s built (%d points)." % (rid, len(pts)))
 
     # ----- Building Stamp (1.17)
     def _stamp_spec(self, a):
@@ -2512,6 +2333,9 @@ class CityState(object):
     def onMouseWheelEvent(self, kwargs):
         dev = kwargs["ui_event"].device()
         sign = 1 if dev.mouseWheel() > 0 else -1 if dev.mouseWheel() < 0 else 0
+        if sign and self.road_panel and self.road_panel.shown and dev.isCtrlKey():
+            self.road_panel.lift(sign)
+            return True
         if sign and self.planner and self.planner.active and (dev.isCtrlKey() or dev.isShiftKey()):
             self.planner.adjust(sign,dev.isCtrlKey())
             return True
@@ -2559,19 +2383,8 @@ class CityState(object):
 
     def _dispatch_key(self, key, action, repeat):
         panel = getattr(self,"road_panel",None)
-        if panel and panel.shown:
-            if key in ("Enter","Return"):
-                panel.commit()
-                return True
-            if key in ("BackSpace","Backspace"):
-                panel.pop()
-                return True
-            if key in ("Esc","Escape"):
-                if panel.preview or panel.controls or panel.ports[0]:
-                    panel.reset()
-                else:
-                    panel.leave()
-                return True
+        if panel and panel.shown and key and panel.key(key):
+            return True
         if action == "toggle_edit":
             if not repeat:
                 self._toggle_edit()

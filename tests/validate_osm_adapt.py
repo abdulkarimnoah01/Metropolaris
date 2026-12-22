@@ -84,21 +84,11 @@ with TemporaryDirectory() as tmp:
     write([a, b])
     assert report(cook())["components"] == 2
     n.parm("osm_connect").pressButton()
-    assert n.parm("ia_road_type").evalAsString() == "connect"
-    ix = m.lot_index(root)
-    ctx = {"__name__": "connect_qa", "kwargs": {"type": n.type()}}
-    exec(n.type().definition().sections()["ViewerStateModule"].contents(), ctx)
-    state = ctx["CityState"].__new__(ctx["CityState"])
-    state.node, state.connect_key = n, None
-    state.ghost = state.snapmark = state.loose = SimpleNamespace(show=lambda v: None, setGeometry=lambda g: None)
-    state.scene_viewer = SimpleNamespace(beginStateUndo=lambda _: None, endStateUndo=lambda: None,
-                                         setPromptMessage=lambda _: None)
-    state._road_draw = lambda _: None
-    state._hud = lambda: None
-    state._road_clear()
-    dev = SimpleNamespace(isShiftKey=lambda: False, isCtrlKey=lambda: False)
-    for x in (100., 130.):
-        state._road_mouse(hou.uiEventReason.Picked, dev, (x, 0., 0.), ix)
+    assert n.parm("ia_road_type").evalAsString() == "road" and n.parm("ia_mode").evalAsString() == "road"
+    assert len(m.connection_data(m.lot_index(root))[1]) == 4  # the open ends the Roads tool marks
+    drawn = m.authored_load(n.evalParm("authored"))
+    m.rw_apply(drawn, [m.rw_design([[100., 0., 0.], [130., 0., 0.]], dict(kind="Road"))])
+    n.parm("authored").set(m.authored_dump(drawn))
     assert len(m.authored_load(n.evalParm("authored"))["roads"]) == 1
     cook()
     assert len(m.connection_data(m.lot_index(root))[1]) == 2

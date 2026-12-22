@@ -26,8 +26,8 @@ HIP = ROOT + "/metropolaris_demo_v003.hip"
 PY = hou.scriptLanguage.Python
 
 
-def flt(n, l, d, lo, hi, h):
-    return hou.FloatParmTemplate(n, l, 1, default_value=(d,), min=lo, max=hi, help=h)
+def flt(n, l, d, lo, hi, h, hidden=False):
+    return hou.FloatParmTemplate(n, l, 1, default_value=(d,), min=lo, max=hi, help=h, is_hidden=hidden)
 
 
 def num(n, l, d, lo, hi, h):
@@ -58,8 +58,8 @@ def hidden(t):
     return t
 
 
-def menu(n, l, items, labels, h, d=0):
-    return hou.MenuParmTemplate(n, l, items, labels, default_value=d, help=h)
+def menu(n, l, items, labels, h, d=0, hidden=False):
+    return hou.MenuParmTemplate(n, l, items, labels, default_value=d, help=h, is_hidden=hidden)
 
 
 def group(name, label, *parms, collapsed=False):
@@ -1205,33 +1205,25 @@ TABS = (  # 1.38: the tabs in build order; the three sections below sort them (V
                             "The architectural style Architecture Paint paints (1 - %d in the viewport): a Region preset's wall "
                             "colours, facade grammar, zone heights and families, roofs, rooftop pieces and weathering. Unpainted "
                             "areas follow Region." % len(m.REGIONS), d=list(m.REGIONS).index("paris"))),
-           hide_unless(menu("ia_road_class", "Road Class", m.ROAD_CLASSES,
-                            tuple("%s (%g m)" % (c.title(), m.ROAD_WIDTHS[c]) for c in m.ROAD_CLASSES),
-                            "The class (and width) of the roads Road Draw builds.", d=1), "road"),
-           hide_unless(flt("ia_snap", "Snap Distance", 10, 0, 100, "Road Draw: a click this close to a street "
-                           "end or junction lands on it, else this close to a street lands on the street (a T-junction). 0: no "
-                           "snapping."), "road"),
+           # 1.63: the Roads panel in the viewer has these settings now; the parms stay for the scenes that saved them
+           menu("ia_road_class", "Road Class", m.ROAD_CLASSES, tuple("%s (%g m)" % (c.title(), m.ROAD_WIDTHS[c]) for c in m.ROAD_CLASSES),
+                "Not used since 1.63: choose lanes and widths on the Roads panel.", d=1, hidden=True),
+           flt("ia_snap", "Snap Distance", 10, 0, 100, "Not used since 1.63: Snap on the Roads panel.", hidden=True),
            hide_unless(menu("ia_road_type", "Draw", ("road", "bridge", "interchange", "shore", "rail", "connect", "infrastructure"),
-                            ("Road", "Bridge", "Interchange", "Shore", "Railway", "Connect Roads", "Infrastructure"),
-                            "What the Road tool draws (1.36): a road of the Road Class; a bridge (the deck climbs at 6 % from both "
-                            "ends to Height, on pillars); a multi-level interchange (a click places it, drag to turn it); a shore "
-                            "(a coast with a sand beach and the sea on one side, or all round); 1.37: a railway (a ballast bed 4.4 m wide "
-                            "with two rails and sleepers). Connect Roads: click two ground streets to join them."), "road"),
+                            ("Roads", "Roads (bridge)", "Roads (interchange)", "Shore", "Roads (railway)", "Roads (connect)", "Roads (infrastructure)"),
+                            "Shore draws a coast with a sand beach and the sea on one side, or all round. Every other entry opens the Roads "
+                            "panel in the viewer (1.63): roads, highways, ramps, railways, bridges and interchanges."), "road"),
            hide_when(menu("ia_road_mode", "Line Mode", ("points", "freehand", "bezier"), ("Points", "Freehand", "Bezier"),
-                          "How a road, bridge or shore is drawn (1.36): Points (click, Enter finishes), Freehand (drag a stroke; it "
-                          "is simplified and smoothed) or Bezier (click an anchor, drag to pull its handle, Enter finishes)."),
-                     "{ ia_mode != road ia_mode != rail } { ia_mode == road ia_road_type == interchange } { ia_mode == road ia_road_type == connect }"),
+                          "How a shore is drawn (1.36): Points (click, Enter finishes), Freehand (drag a stroke; it is simplified and "
+                          "smoothed) or Bezier (click an anchor, drag to pull its handle, Enter finishes)."),
+                     "{ ia_mode != road } { ia_road_type != shore }"),
            hide_unless(hou.ToggleParmTemplate("ia_grid_snap", "Grid Snap", default_value=False,
                                               help="Snap each point to the cell grid of the Blueprint boundary (100 m by default), "
                                                    "for roads, bridges, shores and railways."), "road", "rail"),
-           hide_when(flt("ia_rail_w", "Bed Width", 4.4, 3, 12, "Metres across the ballast bed of the railway the Railway tool (or the Road tool's "
-                         "Railway type) draws; the two rails run 1.435 m apart in the middle of it."),
-                     "{ ia_mode != road ia_mode != rail } { ia_mode == road ia_road_type != rail }"),
-           hide_when(flt("ia_road_h", "Height", 9, 4, 12, "Metres a bridge deck, or an interchange's upper highway, stands above the "
-                         "ground."), "{ ia_mode != road } { ia_road_type != bridge ia_road_type != interchange }"),
-           hide_when(menu("ia_ikind", "Interchange", ("cloverleaf", "stack"), ("Cloverleaf", "Stack"),
-                          "Cloverleaf: four loops from the upper highway down to the lower. Stack: four short diagonal ramps."),
-                     "{ ia_mode != road } { ia_road_type != interchange }"),
+           flt("ia_rail_w", "Bed Width", 4.4, 3, 12, "Not used since 1.63: tracks and spacing on the Roads panel.", hidden=True),
+           flt("ia_road_h", "Height", 9, 4, 12, "Not used since 1.63: Page Up and Page Down in the viewer.", hidden=True),
+           menu("ia_ikind", "Interchange", ("cloverleaf", "stack"), ("Cloverleaf", "Stack"),
+                "Not used since 1.63: Interchange on the Roads panel.", hidden=True),
            hide_when(menu("ia_shore_side", "Water Side", ("right", "left"), ("Right", "Left"),
                           "The side of the coast line the sea lies on, looking along the way you draw it."),
                      "{ ia_mode != road } { ia_road_type != shore } { ia_shore_island == 1 }"),

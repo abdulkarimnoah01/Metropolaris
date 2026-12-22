@@ -7350,9 +7350,9 @@ def authored_edit_road(a, rid, **changes):
         if r["id"] == rid:
             pts = None if pts is None else _road_pts(pts)  # checked before anything changes
             if r.get("rw") and any(k in changes for k in ("level","kind","w","cls")):
-                raise ValueError("Use Roads > Infrastructure > Edit to adjust this roadway section")
+                raise ValueError("Use Roads > Edit in the viewer to change this road's section")
             if r.get("rw") and pts is not None:
-                raise ValueError("Use Roads > Infrastructure > Reshape to keep this roadway's profile")
+                raise ValueError("Use Roads > Edit in the viewer to move this road's points and keep its heights")
             merge(r)
             if pts is not None:
                 r["pts"] = pts
@@ -8007,6 +8007,8 @@ def authored_remove_road(a, rid):
     """Delete a road: an authored one is forgotten, a road of the plan is suppressed (kept in roads_removed). A drawn
     road (ar_) that no longer exists raises ValueError: suppressing its id would hide the next road given that id."""
     before = len(a["roads"])
+    back = {r.get("replace") for r in a["roads"] if r["id"] == rid}  # 1.63: the plan's street this one was reshaped from
+    a["roads_removed"] = [k for k in a["roads_removed"] if k not in back]
     a["roads"] = [r for r in a["roads"] if r["id"] != rid]
     for row in a["roads"]:
         if row.get("rw"):
@@ -8282,9 +8284,10 @@ def select_linked(root, kind, id_):
 
 
 def connect_mode(node):
+    """The Connect Roads button: the Roads tool, whose red points are the open street ends."""
     import hou
     with hou.undos.group("Connect Roads"):
-        node.setParms(dict(ia_mode="road", ia_road_type="connect"))
+        node.setParms(dict(ia_mode="road", ia_road_type="road"))
 
 
 def connection_data(ix):
@@ -8298,29 +8301,6 @@ def connection_data(ix):
                 adj[a].add(b)
                 adj[b].add(a)
     return road_snap_arrays(roads), sorted(q for q in adj if len(adj[q]) == 1)
-
-
-def connect_roads(a, ix, pts, cls):
-    """Commit a two-click connector against the current index, with the usual Road Draw undo."""
-    arrays, _ = connection_data(ix)
-    ends = [snap_plan_point(arrays, x, z, .025) for x, z in pts]
-    if len(ends) != 2 or not all(q[2] for q in ends):
-        raise ValueError("Pick two ground streets")
-    p, q = [xy[:2] for xy in ends]
-    if math.dist(p, q) < 1:
-        raise ValueError("Pick two different locations")
-    for ring in ix.get("water", ()):
-        if _in_poly(p, ring) or _in_poly(q, ring) or _crosses_ring(p, q, ring):
-            raise ValueError("This crosses water. Use Bridge")
-    sa, sb = arrays[:2]
-    v = np.subtract(q, p)
-    along = lambda r: ((r - p) @ v) / v.dot(v)
-    side = lambda r: (r[:, 0] - p[0]) * v[1] - (r[:, 1] - p[1]) * v[0]
-    t, u = along(sa), along(sb)
-    if np.any((np.maximum(t, u) > .001) & (np.minimum(t, u) < .999) &
-              (np.maximum(abs(side(sa)), abs(side(sb))) < .02 * np.linalg.norm(v))):
-        raise ValueError("A street already occupies this segment")
-    return authored_add_road(a, [p, q], cls)
 
 
 def road_snap_arrays(roads):
@@ -9408,7 +9388,7 @@ def build(stage, feats, P):
         rw_resolve(lines)
     # Retain heights relative to terrain for editing, independently of the cooked world-space lines.
     for g in lines:
-        if g["kind"]=="road":
+        if g["kind"] in ("road","rail"):
             g["profile_y"] = [p[1] for p in g["pts"]]
     # terrain: heights so far are above ground; ground lines are cut to 10 m pieces so they follow the hills
     GROUND[root] = _terrain(P)  # the generated terrain, which the viewer state's Terrain Sculpt starts from
@@ -9424,7 +9404,7 @@ def build(stage, feats, P):
     if hfun:
         for f in lines:
             pts = f["pts"] if f["elevated"] else [(x, y, z) for x, y, z in _densify3(f["pts"], 10.0)]
-            if f["kind"]=="road":
+            if f["kind"] in ("road","rail"):
                 f["profile_y"] = [p[1] for p in pts]
             f["pts"] = [(x, y + gy(x, z), z) for x, y, z in pts]
             if "base" in f:
@@ -9870,7 +9850,7 @@ def build(stage, feats, P):
     gwater = [f["ring"] for f in polys if f["kind"] == "water" and f.get("src") != "site:lake"]  # 1.32: the water of a map
     _lot_index(root, lots + fplots, skip, lines, A["site"], gwater)
     LOTS[root]["road_profiles"] = {g["id"]:(g["profile_y"], g["pts"], g.get("handles"), road_lanes(g))
-                                  for g in lines if g["kind"]=="road" and "profile_y" in g}
+                                  for g in lines if "profile_y" in g}
     _LOT_CACHE.update(plan_key=base_key, massing=next_mass)
     LOTS[root].update(parcels=parcels, zoning=zoning, regenerated=changed_lots, preview_rules=preview_rules)
     FPLOTS = {l["id"]: l for l in fplots}

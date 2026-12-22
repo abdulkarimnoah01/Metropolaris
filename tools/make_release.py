@@ -115,7 +115,8 @@ def build(out, allow_dirty=False, ver=None):
                      "Zinc", "ZincNormal", "ZincRough"))
     required.update({"src/roadways.py", "src/roadway_hud.py", "tests/validate_roadways.py",
                      "tools/make_roadway_demo.py", "h22/Streets/metropolaris_roadways_v001.hip"})
-    required.update({"src/plan_actions.py", "tests/validate_plan.py", "tests/validate_road_fit.py"})
+    required.update({"src/plan_actions.py", "tests/validate_plan.py", "tests/validate_road_fit.py", "tests/validate_road_tool.py",
+                     "tests/validate_incremental.py", "tests/validate_paving_cells.py"})
     required.update({"src/zoning_hud.py", "tests/validate_zoning.py"})
     required.update({"src/crowd_agents.py", "src/crowds.py", "tools/build_electra.py",
                      "tests/validate_crowds.py", "tests/validate_crowd_agents.py", "docs/CROWDS.md"})

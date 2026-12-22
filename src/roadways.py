@@ -2,16 +2,17 @@
 height above terrain) until rw_resolve emits stage-space (east, height, south).
 A control can append two tangent components for a mirrored cubic handle.
 """
-RW_TYPES = ("Highway","Expressway","Viaduct","On ramp","Off ramp","Loop","Direct","Flyover","Bridge")
+RW_TYPES = ("Highway","Expressway","Viaduct","On ramp","Off ramp","Loop","Direct","Flyover","Bridge","Road","Rail")
 RW_BRIDGES = ("Girder","Arch","Truss","Suspension","Cable-stayed")
+RW_STYLES = ("Automatic",)+RW_BRIDGES  # of a section, the stretch between two control points (1.63)
 RW_PRESETS = ("Diamond","Cloverleaf","Partial cloverleaf","Trumpet","Turbine","Directional stack","Custom")
 RW_SURFACES = ("Asphalt","Concrete","Weathered")
 RW_DEFAULT = dict(kind="Highway",lanes=2,lane=3.6,shoulder=1.5,one_way=False,
-                  elevation=10.,grade=7.,radius=55.,smooth=.65,bank=0.,merge=55.,angle=25.,
+                  elevation=10.,base=0.,grade=7.,radius=55.,smooth=.65,bank=0.,merge=55.,angle=25.,
                   structure="Girder",span=140.,thickness=1.3,spacing=36.,support=25.,
                   rails=True,barrier=True,lights=True,signs=True,paint=True,surface="Asphalt",
                   clearance=5.,reach=800.,yaw=0.,turns=255,preset="Diamond",reverse=False)
-RW_LIMITS = dict(lanes=(1,8),lane=(2.5,5),shoulder=(0,8),elevation=(0,60),grade=(1,30),radius=(5,600),
+RW_LIMITS = dict(lanes=(1,8),lane=(2.5,5),shoulder=(0,8),elevation=(0,60),base=(0,60),grade=(1,30),radius=(5,600),
                  smooth=(0,1),bank=(-15,15),merge=(0,350),angle=(0,90),span=(10,1500),thickness=(.25,8),
                  spacing=(5,300),support=(2,150),clearance=(1,20),reach=(75,2000),yaw=(-360,360),turns=(0,255))
 RW_MATS = dict(rwAsphalt=((.057,.060,.067),.83,0,None,None),
@@ -32,7 +33,7 @@ def rw_options(changes=None):
             raise ValueError("%s must be %g to %g"%(k,lo,hi))
         o[k] = float(o[k])
     o.update(lanes=int(o["lanes"]), turns=int(o["turns"]))
-    if o["kind"] in RW_TYPES[3:8]:
+    if o["kind"] in RW_TYPES[3:8] or o["kind"]=="Rail":  # the lanes of a railway are its tracks
         o["one_way"] = True
     return o
 
@@ -98,18 +99,66 @@ def rw_curve(controls,o,profile="Manual",step=6.):
                 peak = min(o["elevation"],s[-1]*o["grade"]*.004)
                 run = max(.001,125*peak/o["grade"])
                 u = min(1.,s[a]/run,(s[-1]-s[a])/run)
-                y = peak*((u*u/.4 if u<.2 else u-.1 if u<.8 else .8-(1-u)**2/.4)/.8)
+                y = o["base"]+peak*((u*u/.4 if u<.2 else u-.1 if u<.8 else .8-(1-u)**2/.4)/.8)
             elif profile=="Level":
-                y = o["elevation"]
+                y = o["base"]+o["elevation"]
             xy[a].append(round(max(0.,min(60.,y)),3))
     return [p for i,p in enumerate(xy) if not i or math.dist(xy[i-1][:2],p[:2])>.005]
 
 
-def rw_design(controls,options=None,profile="Manual",links=None,group="",replace=""):
+def rw_design(controls,options=None,profile="Manual",links=None,group="",replace="",sections=None,piers=None):
+    """`sections`: dict(style, rise) per stretch between two controls; `piers`: their stations (0 to 1) when set by hand."""
     o = rw_options(options)
     pts = rw_curve(controls,o,profile)
-    return dict(controls=[list(p) for p in controls],options=o,profile=profile,links=links or [None,None],
-                group=group,replace=replace,samples=pts)
+    d = dict(controls=[list(p) for p in controls],options=o,profile=profile,links=links or [None,None],
+             group=group,replace=replace,samples=pts)
+    if sections is not None:
+        if len(sections)!=len(controls)-1 or any(q["style"] not in RW_STYLES or not 0<=q["rise"]<=150 for q in sections):
+            raise ValueError("Each bridge section needs a style and a rise of 0 to 150 m")
+        d["sections"] = [dict(style=q["style"],rise=float(q["rise"])) for q in sections]
+    if piers is not None:
+        d["piers"] = sorted(round(min(1.,max(0.,float(p))),6) for p in piers)
+    return d
+
+
+def rw_move(d,origin,yaw,to,lift):
+    """Design `d` turned by `yaw` degrees about `origin`, which goes to `to`, and raised by `lift` metres."""
+    c,s = math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
+    o,manual,controls = dict(d["options"]),d["profile"]=="Manual",[]
+    for p in d["controls"]:
+        x,z = p[0]-origin[0],p[1]-origin[1]
+        controls.append([to[0]+x*c-z*s,to[1]+x*s+z*c,p[2]+(lift if manual else 0.)]+
+                        ([p[3]*c-p[4]*s,p[3]*s+p[4]*c] if len(p)==5 else []))
+    if not manual:
+        o["base"] = o.get("base",0.)+lift
+    return rw_design(controls,o,d["profile"],d["links"],d["group"],d["replace"],d.get("sections"),d.get("piers"))
+
+
+def rw_thin(pts,tol=.02):
+    """The polyline without the points that lie on it (Ramer-Douglas-Peucker in plan and height)."""
+    keep,stack = {0,len(pts)-1},[(0,len(pts)-1)]
+    while stack:
+        i,j = stack.pop()
+        if j-i<2:
+            continue
+        p = np.asarray(pts[i:j+1],float)[:,:3]
+        v = p[-1]-p[0]
+        t = np.clip((p-p[0])@v/max(1e-9,v@v),0,1)
+        d = np.linalg.norm(p-p[0]-t[:,None]*v,axis=1)
+        k = int(np.argmax(d))
+        if d[k]>tol:
+            keep.add(i+k)
+            stack += [(i,i+k),(i+k,j)]
+    return [pts[i] for i in sorted(keep)]
+
+
+def rw_street(d):
+    """A Road that stays on the ground is an ordinary street: it joins the grid, forms blocks and gets sidewalks."""
+    return d["options"]["kind"]=="Road" and not d["options"]["bank"] and max(p[2] for p in d["samples"])<=.5
+
+
+def rw_street_points(d):
+    return [[round(p[0],2),round(p[1],2)] for p in rw_thin(rw_curve(d["controls"],rw_options(d["options"])))]
 
 
 def rw_apply(a,designs,editing=None):
@@ -121,16 +170,30 @@ def rw_apply(a,designs,editing=None):
         for port in d["links"]:
             if port and port[0].startswith("@"):
                 port[0] = ids[int(port[0][1:])]
+        street = rw_street(d)
         # A preview may have already applied the lateral merge taper. Store
         # centreline samples only so re-editing never accumulates offsets.
         d.pop("samples")
         o = d["options"]
         pts = rw_curve(d["controls"],o,d["profile"])
-        rid = update or (editing if i==0 and editing else None) or authored_add_road(a,[p[:2] for p in pts],"motorway")
+        w = rw_width(o)
+        cls = min(ROAD_WIDTHS,key=lambda c:abs(ROAD_WIDTHS[c]-w)) if o["kind"]=="Road" else "motorway"
+        rid = update or (editing if i==0 and editing else None) or authored_add_road(a,[p[:2] for p in pts],cls)
         row = next(r for r in a["roads"] if r["id"]==rid)
-        row.update(pts=[p[:2] for p in pts],ys=[round(p[2],2) for p in pts],kind="bridge" if o["kind"]=="Bridge" else "highway",
-                   w=rw_width(o),rw=d)
         ids.append(rid)
+        if street:
+            for k in ("rw","ys","kind","level"):
+                row.pop(k,None)
+            row.update(cls=cls,w=w,pts=rw_street_points(d),draw=dict(controls=d["controls"],options=o))
+            if d["replace"]:  # a street of the plan, reshaped: authored_remove_road brings it back
+                row["replace"] = d["replace"]
+                a["roads_removed"] = sorted(set(a["roads_removed"])|{d["replace"]})
+            continue
+        row.pop("draw",None)
+        if row.pop("replace",None):
+            a["roads_removed"] = [k for k in a["roads_removed"] if k!=d["replace"]]
+        row.update(pts=[p[:2] for p in pts],ys=[round(p[2],2) for p in pts],
+                   kind={"Bridge":"bridge","Rail":"rail"}.get(o["kind"],"highway"),w=w,rw=d)
     return ids
 
 
@@ -388,7 +451,8 @@ def rw_layout_key(text):
         # Ignore serialization precision and redundant compatibility samples.
         for field in ("pts","ys"):
             row.pop(field,None)
-        row["rw"].pop("controls",None)
+        for field in ("controls","sections","piers"):
+            row["rw"].pop(field,None)
         opts = row["rw"]["options"]
         for k in RW_FINISH:
             opts.pop(k,None)
@@ -415,6 +479,8 @@ def rw_vehicles(street,routes,P,choice):
     if not P["lay_vehicles"] or not P["lay_roads"]:
         return
     for f in routes:
+        if f["rw"]["options"]["kind"]=="Rail":
+            continue
         rid = f["id"]
         rng = random.Random("roadway:%s:%s"%(P["seed_dressing"],rid))
         graph = traffic_graph([(rid,f["width"],rw_traffic(f),f["pts"])])
@@ -516,7 +582,13 @@ def rw_checks(designs,existing=(),buildings=None):
             radii = np.linalg.norm(buildings["wd"],axis=1)*.5+rw_width(o)*.5
             ids = np.where((~buildings["gone"]) & (c+radii[:,None]>=lo).all(1)&(c-radii[:,None]<=hi).all(1))[0]
             if len(ids):
+                within = ids
                 for i,ab in enumerate(v):
+                    if not i%8:  # only the buildings beside the next eight pieces
+                        q = p[i:i+9,:2]
+                        ids = within[((c[within]+radii[within,None]>=q.min(0))&(c[within]-radii[within,None]<=q.max(0))).all(1)]
+                    if not len(ids):
+                        continue
                     u = np.clip((c[ids]-p[i,:2])@ab[:2]/l[i]**2,0,1)
                     h = p[i,2]+u*ab[2]
                     hit = (np.linalg.norm(c[ids]-p[i,:2]-u[:,None]*ab[:2],axis=1)<radii[ids]) & (h<buildings["h"][ids]+o["thickness"])
@@ -524,6 +596,13 @@ def rw_checks(designs,existing=(),buildings=None):
                         warnings.add("Building envelope")
                         marks.append((p[i]+u[np.argmax(hit)]*ab).tolist())
                         break
+        for ring in (buildings or {}).get("water",()):
+            r = np.asarray(ring)[:,:2]
+            if (r.min(0)<=hi).all() and (r.max(0)>=lo).all():
+                wet = next((q for q in pts if q[2]<1 and _in_poly(q[:2],ring)),None)
+                if wet:
+                    warnings.add("On the water: raise it")
+                    marks.append(list(wet))
         others.append(("@"+str(len(others)-len(existing)),p,o["thickness"]))
     return dict(grade=grade,clearance=clear,marks=marks,warnings=sorted(warnings))
 
@@ -532,15 +611,44 @@ _RW_CACHE = collections.OrderedDict()
 RW_STATS = dict(built=0,reused=0)
 
 
-def rw_build(stage,path,f,root,lines,ground):
-    """Road-granular USD cache, including terrain contact and conflicts at each pier."""
+def rw_spans(f,s):
+    """The bridge structures over road `f` (stations `s`): [(start, end, style, rise)]. A section gives one over its raised part."""
+    o,sections = f["rw"]["options"],f["rw"].get("sections")
+    length = s[-1]
+    if sections is None:
+        if o["kind"]!="Bridge":
+            return []
+        span = min(length,o["span"])
+        return [(.5*(length-span),.5*(length+span),o["structure"],o["support"])]
+    pts,knots,j = f["pts"],[0.],0
+    for c in (f.get("handles") or f["rw"]["controls"])[1:-1]:
+        j = min(range(j,len(pts)),key=lambda i:math.hypot(pts[i][0]-c[0],pts[i][2]-c[1]))
+        knots.append(s[j])
+    out = []
+    for a,b,q in zip(knots,knots[1:]+[length],sections):
+        up = [(d,h) for d,h in zip(s,f["profile_y"]) if a-.01<=d<=b+.01 and h>2.5]
+        L = up[-1][0]-up[0][0] if up else 0
+        if L<12:
+            continue
+        style = q["style"]
+        if style=="Automatic":  # a low road stands on piers; a high one takes the structure its length asks for
+            high = up[len(up)//2][1]>=14
+            style = ("Suspension" if L>420 else "Cable-stayed" if L>160 else "Truss" if L>70 and o["kind"]=="Rail"
+                     else "Arch" if L>70 else "Girder") if high else "Girder"
+        k,lo,hi = {"Arch":(.16,6,60),"Suspension":(.12,12,120),"Cable-stayed":(.2,12,140)}.get(style,(0,9,9))
+        out.append((up[0][0],up[-1][0],style,q["rise"] or min(hi,max(lo,k*L))))
+    return out
+
+
+def rw_frame(f,lines=(),ground=None):
+    """What the parts of road `f` hang on: its stations, the point `at` a station, the bridge spans and the piers."""
     pts = f["pts"]
     o = f["rw"]["options"]
     w = f["width"]
     s = rw_lengths([(p[0],p[2]) for p in pts])
     length = s[-1]
     if length<.1:
-        return
+        return None
     thickness = o["thickness"]
     left,right = rw_envelope([(x,z,y) for x,y,z in pts],2.)
     normals = [(b[0]-a[0],b[1]-a[1]) for a,b in zip(left,right)]
@@ -555,12 +663,14 @@ def rw_build(stage,path,f,root,lines,ground):
         return (x+lateral*nx,y+height+lift+lateral*bank,z+lateral*nz)
 
     # Support locations follow the span rather than each tessellation vertex.
-    bridge = o["kind"]=="Bridge"
-    span = min(length,o["span"])
-    u0,u1 = .5*(length-span),.5*(length+span)
+    spans = rw_spans(f,s)
+    own = f["rw"].get("piers")
     stations = list(np.arange(o["spacing"]*.5,length,o["spacing"])) if f["elevated"] else []
-    if bridge:
-        stations = [v for v in stations if v<u0-4 or v>u1+4]+[u0,u1]
+    for u0,u1,style,_ in spans:
+        if o["kind"]=="Bridge" or style!="Girder":
+            stations = [v for v in stations if v<u0-4 or v>u1+4]+[u0,u1]
+    if own is not None:
+        stations = [v*length for v in own]
     piers = []
     xmin,xmax = min(p[0] for p in pts),max(p[0] for p in pts)
     zmin,zmax = min(p[2] for p in pts),max(p[2] for p in pts)
@@ -574,11 +684,21 @@ def rw_build(stage,path,f,root,lines,ground):
         base = float(ground(x,z)) if ground else 0.
         if y-base<1.1:
             continue
-        if any(min(a[1],b[1])<y and _seg_dist((x,z),a[::2],b[::2])<other["width"]/2+1.8
+        if own is None and any(min(a[1],b[1])<y and _seg_dist((x,z),a[::2],b[::2])<other["width"]/2+1.8
                for other in nearby for a,b in zip(other["pts"],other["pts"][1:])):
             continue
         piers.append((d,base))
-    key = (path,root,tuple(pts),repr(o),repr(f.get("ports")),repr(f.get("openings")),tuple(piers),f["rw"].get("group"))
+    return dict(at=at,s=s,length=length,spans=spans,piers=piers)
+
+
+def rw_build(stage,path,f,root,lines,ground):
+    """Road-granular USD cache, including terrain contact and conflicts at each pier."""
+    frame = rw_frame(f,lines,ground)
+    if not frame:
+        return
+    o = f["rw"]["options"]
+    key = (path,root,tuple(f["pts"]),repr(o),repr(f.get("ports")),repr(f.get("openings")),tuple(frame["piers"]),
+           tuple(frame["spans"]),f["rw"].get("group"))
     layer = stage.GetEditTarget().GetLayer()
     UsdGeom.Scope.Define(stage,str(Sdf.Path(path).GetParentPath()))
     if key in _RW_CACHE:
@@ -592,8 +712,36 @@ def rw_build(stage,path,f,root,lines,ground):
         UsdShade.MaterialBindingAPI.Apply(stage.GetPrimAtPath(where)).Bind(UsdShade.Material.Get(stage,root+"/Looks/"+name))
 
     prim = UsdGeom.Xform.Define(stage,path).GetPrim()
-    prim.SetCustomDataByKey("metropolaris",dict(id=f["id"],kind=o["kind"],width=w,lanes=o["lanes"],
+    prim.SetCustomDataByKey("metropolaris",dict(id=f["id"],kind=o["kind"],width=f["width"],lanes=o["lanes"],
                                                group=f["rw"].get("group",""),structure=o["structure"]))
+    strips,members = rw_parts(f,frame)
+    for name,vertices,ids,mat,purpose in strips:
+        mesh = _mesh(stage,path+"/"+name,vertices,[4]*(len(ids)//4),ids)
+        if purpose:
+            UsdGeom.Imageable(mesh).CreatePurposeAttr(purpose)
+        material(path+"/"+name,mat)
+    for (name,mat,detail),items in members.items():
+        sub = path+"/"+name
+        inst = _cube_instancer(stage,sub,items)
+        material(sub,mat)
+        if detail:
+            UsdGeom.Imageable(inst).CreatePurposeAttr("render")
+    snapshot = Sdf.Layer.CreateAnonymous("road.usda")
+    Sdf.CreatePrimInLayer(snapshot,Sdf.Path(path).GetParentPath())
+    Sdf.CopySpec(layer,path,snapshot,path)
+    _RW_CACHE[key] = snapshot
+    if len(_RW_CACHE)>192:
+        _RW_CACHE.popitem(last=False)
+
+
+def rw_parts(f,frame,draft=False):
+    """Everything road `f` is made of: strips [(name, vertices, quads, material, purpose)] and members {(name, material,
+    detail): boxes}. `draft` (the live preview of the road tool) leaves the details out."""
+    o,w = f["rw"]["options"],f["width"]
+    at,s,length,piers = frame["at"],frame["s"],frame["length"],frame["piers"]
+    thickness = o["thickness"]
+    rail = o["kind"]=="Rail"
+    strips = []
     half = w*.5
     # One continuous banked deck, with a modelling-purpose version for the viewport.
     def strip(name,lo,hi,y,mat,purpose=None,solid=False,stride=1):
@@ -607,17 +755,16 @@ def rw_build(stage,path,f,root,lines,ground):
             for j in range(0,n-2,2):
                 ids.extend([j,j+2,j+n+2,j+n,j+1,j+n+1,j+n+3,j+3])
             ids.extend([0,n,n+1,1,n-2,n-1,2*n-1,2*n-2])
-        sub = path+"/"+name
-        mesh = _mesh(stage,sub,vertices,[4]*(len(ids)//4),ids)
-        if purpose:
-            UsdGeom.Imageable(mesh).CreatePurposeAttr(purpose)
-        material(sub,mat)
-    mat = dict(Asphalt="rwAsphalt",Concrete="concrete",Weathered="rwWeathered")[o["surface"]]
+        strips.append((name,vertices,ids,mat,purpose))
+    mat = "ballast" if rail else dict(Asphalt="rwAsphalt",Concrete="concrete",Weathered="rwWeathered")[o["surface"]]
     strip("Deck",-half,half,0,mat,"render",True)
-    strip("Preview",-half,half,0,mat,"proxy",True,3)
+    if not draft:
+        strip("Preview",-half,half,0,mat,"proxy",True,3)
     # Individual members are transforms of shared unit-box prototypes.
     members = collections.defaultdict(list)
     def beam(name,mat,a,b,depth=.18,width=None,detail=False):
+        if draft and detail:
+            return
         x,y,z = (j-i for i,j in zip(a,b))
         L = math.dist(a,b)
         if L<.001:
@@ -638,7 +785,14 @@ def rw_build(stage,path,f,root,lines,ground):
         if shaft<y:
             beam("Piers","concrete",(x,shaft,z),(x,y,z),1.35,1.85)
         beam("Caps","concrete",at(d,-half*.84,-thickness-.39),at(d,half*.84,-thickness-.39),.82,2.55)
-    if o["paint"]:
+    for j in range(o["lanes"] if rail else 0):
+        off = (j-(o["lanes"]-1)*.5)*o["lane"]
+        for d in np.arange(.3,0 if draft else length,.6):
+            beam("Sleepers","concrete",at(d,off-1.3,.07),at(d,off+1.3,.07),.14,.26,True)
+        for side in (-1,1):
+            for a,b in zip(s,s[1:]):
+                beam("Rails","metal",at(a,off+side*RAIL_GAUGE/2,.23),at(b,off+side*RAIL_GAUGE/2,.23),.18,.1)
+    if o["paint"] and not rail:
         for side in (-1,1):
             off = side*(half-o["shoulder"]-.1)
             strip("Edge"+str(side+1),off-.07,off+.07,.026,"rwWhite","render")
@@ -650,7 +804,7 @@ def rw_build(stage,path,f,root,lines,ground):
                 for d in np.arange(2,length-3,10):
                     beam("Dashes","rwWhite",at(d,off,.03),at(d+3,off,.03),.018,.14,True)
     def opening(d,side):
-        if any(p and abs(d-end)<o["merge"]*.65 for p,end in zip(f["ports"],(0,length))):
+        if any(p and abs(d-end)<o["merge"]*.65 for p,end in zip(f.get("ports") or (),(0,length))):
             return True
         x,_,z = at(d)
         return any(sign==side and math.hypot(x-p,z-q)<max(14,run) for p,q,run,sign in f.get("openings",()))
@@ -661,7 +815,7 @@ def rw_build(stage,path,f,root,lines,ground):
             offset = side*(half-.17)
             if f["elevated"]:
                 beam("Fascia","concrete",at(a,offset,-thickness*.54),at(b,offset,-thickness*.54),thickness,.42)
-            if o["rails"] and not opening(.5*(a+b),side):
+            if o["rails"] and (f["elevated"] or not rail) and not opening(.5*(a+b),side):
                 beam("Guard","metal",at(a,offset,.81),at(b,offset,.81),.26,.18,True)
                 beam("Posts","metal",at(a,offset),at(a,offset,.8),.115,.13,True)
     if o["lights"]:
@@ -681,9 +835,8 @@ def rw_build(stage,path,f,root,lines,ground):
             for k in (.08,.44):
                 for j in (-1,1):
                     beam("Arrows","rwWhite",at(d-.17,k*half,6.78),at(d-.17,k*half+j*.4,7.24),.115,.09,True)
-    if bridge:
-        style = o["structure"]
-        high = o["support"]
+    for u0,u1,style,high in frame["spans"]:
+        span = u1-u0
         for side in (-1,1):
             edge = side*(half-.22)
             def pt(t,y):
@@ -716,18 +869,7 @@ def rw_build(stage,path,f,root,lines,ground):
                 else:
                     t = (j+.5)/n
                     beam("Stays","rwWhite",pt(t,0),pt(round(t),high*(.61+.78*min(t,1-t))),.155)
-    for (name,mat,detail),items in members.items():
-        sub = path+"/"+name
-        inst = _cube_instancer(stage,sub,items)
-        material(sub,mat)
-        if detail:
-            UsdGeom.Imageable(inst).CreatePurposeAttr("render")
-    snapshot = Sdf.Layer.CreateAnonymous("road.usda")
-    Sdf.CreatePrimInLayer(snapshot,Sdf.Path(path).GetParentPath())
-    Sdf.CopySpec(layer,path,snapshot,path)
-    _RW_CACHE[key] = snapshot
-    if len(_RW_CACHE)>192:
-        _RW_CACHE.popitem(last=False)
+    return strips,members
 
 
 
