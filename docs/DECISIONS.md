@@ -346,3 +346,4 @@
 - A focused widget of the panel takes Page Up / Down and digits before `onKeyEvent`. The panel drops its focus when the mouse acts in the view.
 - Houdini's viewport ignores posted Qt mouse events. Test the tool with real input.
 - Road edits reuse paving cells, street dressing and lots of untouched tiles. `validate_incremental.py` compares a warm edit with a cold build byte for byte.
+- Test corner pieces on the pavement before the cell cut, and measure the straight edge of a corner past bends under 3 cm. `simplify` keeps or drops a 1 cm bend depending on where the ring starts, so the same corner differed between a cell and the whole plan. `validate_paving_cells.py` compares both.

@@ -44,6 +44,22 @@ def rims(shape, cell=None):
     return out
 
 
+def straight(points, i, step, need):
+    """End of the straight edge leaving corner i. A bend of a centimetre does not end it: whether simplify keeps such a
+    point depends on where the ring starts, so on the cell."""
+    end, passed = points[(i+step)%len(points)], []
+    for k in range(2,len(points)):
+        if math.dist(points[i],end) >= need:
+            break
+        passed.append(end)
+        far = points[(i+step*k)%len(points)]
+        u = unit(points[i],far)
+        if any(abs((p[0]-points[i][0])*u[1]-(p[1]-points[i][1])*u[0]) > .03 for p in passed):
+            break
+        end = far
+    return end
+
+
 def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
     def owned(p):
         return not cell or cell[0] <= p[0] < cell[2] and cell[1] <= p[1] < cell[3]
@@ -82,6 +98,7 @@ def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
         mask = geo.union_all([geo.LineString([(x,z),(u,v)]).buffer(r+.2,quad_segs=3)
                               for x,z,u,v,r in exclusion],grid_size=.001)
         pavement = pavement.difference(mask)
+    uncut = pavement
     if cell:
         pavement = pavement.intersection(geo.box(*cell))
     surround = geo.Polygon()
@@ -90,15 +107,19 @@ def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
         if imported:
             surround = pavement.difference(area)
         pavement = pavement.intersection(area)
+        uncut = uncut.intersection(area)
     pieces = []
     fans = []
     flags = []
     # Inset the wearing surface behind a continuous curb, following both sides of a ring.
     depth = min(.24, width*.23)
-    surface = pavement.difference(road.buffer(depth, quad_segs=6))
-    geo.prepare(surface)
+    curb = road.buffer(depth, quad_segs=6)
+    surface = pavement.difference(curb)
+    # Corners are tested on the ground before the cell cut: a piece may reach over the side of the cell that owns it.
+    ground = uncut.difference(curb) if cell else surface
+    geo.prepare(ground)
     # A corner sector touches only the neighbouring pavement components.
-    components = geo.get_parts(surface)
+    components = geo.get_parts(ground)
     index = geo.STRtree(components)
     if width >= 1.6:
         for polygon in polygons(asphalt):
@@ -106,8 +127,9 @@ def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
             for ring in (poly.exterior, *poly.interiors):
                 points = list(ring.coords)[:-1]
                 for i, point in enumerate(points):
-                    prev, nxt = points[i-1], points[(i+1)%len(points)]
-                    if min(math.dist(point,prev), math.dist(point,nxt)) < 2*width+.5:
+                    need = 2*width+.5
+                    prev, nxt = straight(points,i,-1,need), straight(points,i,1,need)
+                    if min(math.dist(point,prev), math.dist(point,nxt)) < need:
                         continue
                     u, v = unit(point,prev), unit(point,nxt)
                     if u[0]*v[1]-u[1]*v[0] < .99:
@@ -115,17 +137,17 @@ def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
                     inward = unit((0,0),(u[0]+v[0],u[1]+v[1]))
                     pos = shift(point,inward,radius*(math.sqrt(2)-1)+depth+.49)
                     tangent = (inward[1],-inward[0])
-                    if surface.contains(geo.Point(pos)):
+                    if ground.contains(geo.Point(pos)):
                         # Fan the paving from the building corner to the two curb tangencies.
                         reach = width+.48
                         apex = shift(point,inward,reach*math.sqrt(2))
                         def local(x,z):
                             return shift(shift(point,u,x),v,z)
                         fan = geo.Polygon([point,local(reach,0),apex,local(0,reach)])
-                        if surface.contains(geo.Point(apex)) and width <= 4:
+                        if ground.contains(geo.Point(apex)) and width <= 4:
                             fans.append(fan)
                             ends = [local(reach,0),local(width*.39,0),local(0,width*.39),local(0,reach)]
-                            for a,b in zip(ends,ends[1:]):
+                            for a,b in zip(ends,ends[1:]) if owned(pos) else ():
                                 sector = geo.Polygon([apex,a,point,b]) if a==ends[1] else geo.Polygon([apex,a,b])
                                 local_surface = geo.union_all(components[index.query(sector)])
                                 for patch in polygons(local_surface.intersection(sector).buffer(-.006,join_style='mitre')):
@@ -133,7 +155,7 @@ def plan(roads, width, bounds=None, imported=False, exclusion=(), cell=None):
                         pieces.append(['Tactile',0,pos,tangent,min(1,width/2.5),1])
                     for name, direction, side in [('Cover',u,v),('Grate',v,u)]:
                         pos = shift(shift(point,direction,width+1.82),side,1.1 if name=='Cover' else .84)
-                        if surface.contains(geo.Point(pos).buffer(.42)):
+                        if ground.contains(geo.Point(pos).buffer(.42)):
                             pieces.append([name,0,pos,direction,1,1])
     curbs = []
     for poly in polygons(road):

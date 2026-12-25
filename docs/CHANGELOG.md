@@ -6,6 +6,8 @@ What each release added. The current release is 1.62. Releases are tagged `v<ver
 
 A road edit rebuilds only the tiles it touches: on Manhattan Live v004 (6,944 roads) it takes about 20 s, 187 s in 1.62. While the interactive tool runs, the viewer no longer computes every lit street lamp, which took about 0.6 s per frame with 547 lamps. The Plan / 2.5D road canvas and the separate Streets and Infrastructure panels are gone. Saved roads keep their data and shape.
 
+Street corners get their paving fan, tactile plate, cover and grate even when the street bends by a centimetre or two beside the corner, as imported streets often do.
+
 **[Version 1.62](https://github.com/abdulkarimnoah01/Metropolaris_Cities/releases/tag/v1.62)** [Pull Assets and GSplats](NIGHT_MODE.md) adds one-click shot analysis, glass texture conversion and experimental camera-based surface splats with live night windows and mesh fallback.
 
 **1.61 development milestone, included in 1.62** [Night Mode](NIGHT_MODE.md) adds a bounded Lookdev pass for window masks, room schedules, painted exceptions, a shared MaterialX interior atlas and optional landmark lighting. Both HDAs target Houdini 22.0.368.
