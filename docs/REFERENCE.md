@@ -125,6 +125,31 @@ The solid preview needs the Houdini VK or GL viewer; over Karma only the outline
 
 Grade, clearance, bend, building and water warnings are advice, not limits. Lit street lamps do not light the viewer while the tool is active; use **Lookdev → Lighting → Preview Lights in Viewport** for the nearest ones. Renders are not affected. Tunnels, opening bridges and costs are not part of the tool.
 
+## Water in 1.64
+
+Start Interactive Mode, open **Water** on the section bar (or F6, then **B**).
+
+| Tool | Use |
+| --- | --- |
+| River, Canal | Click along the water, downstream. A river is smoothed and runs on past both ends; a canal keeps its corners and ends where you drew it. |
+| Lake | Click round it. |
+| Sea | Click along the coast. The side and the beach are on the Shape tab. |
+| Island | Click round dry land inside a drawn water. |
+| Select | Click a water. Drag its points, or the grip on the bank for the width. Ctrl click adds a point, Shift click removes one, Delete removes the water. |
+
+Enter finishes a line, Backspace takes the last point back, Esc cancels. Each edit is one undo step. Arrows on a river show the flow; **Reverse Flow** turns it round.
+
+The list at the top of the inspector picks what the Look and Motion tabs edit: All Water, one drawn water, one of the map, or the Open Water. An edit of one water gives it its own values (**Water Bodies** in the parameters); **Reset to City Water** takes them away.
+
+- **Preset**: Harbour, City River, Park Lake, Old Quay, Sandy Coast, Marsh. Edit from there.
+- **Look**: shallow and deep colour, clarity, depth, roughness, ripple size and gain, foam.
+- **Motion**: Animated or Still, loop length, current, wind, wind direction, wave height. The loop repeats without a jump.
+- **Open Water**: a sea all round and under the city.
+
+The surfaces keep their prim paths (`Tiles/<tile>/Water/<id>`). Open water is at `<parent>/Water/OpenWater`. Two small ripple textures are written once to Texture Folder.
+
+Limits: the surface is flat and the waves are in the shading normal, so there is no displaced silhouette, no visible bed through the water and no ship wakes. A water crossing another drawn water is not merged. Water drawn before 1.64 keeps its outline and takes the new look; draw it again to reshape it.
+
 ## Roads and Infrastructure in City 1.57 (Houdini 22)
 
 The panels described here were replaced in 1.63. Presets, link and finish settings work the same.

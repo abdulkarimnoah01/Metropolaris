@@ -141,7 +141,7 @@ if QtCore is not None:
                     child.show()  # children added to a shown frame stay hidden, and a layout leaves hidden ones out of its size
             picker = bool(m.get("picker"))
             self.bar.setVisible(self.shown and bool(m.get("bar")))
-            self.inspector.setVisible(self.shown and bool(m.get("zone") or m.get("veg") or m.get("crowds") or m.get("lookdev")) and not picker)
+            self.inspector.setVisible(self.shown and bool(m.get("zone") or m.get("veg") or m.get("crowds") or m.get("lookdev") or m.get("water")) and not picker)
             self.picker.setVisible(self.shown and picker)
             self.status.setVisible(self.shown and bool(m.get("status")))
 
@@ -177,7 +177,7 @@ if QtCore is not None:
         def _build_inspector(self, model):
             self._clear(self.inspector)
             self.inspector.layout().setContentsMargins(14,12,14,12)
-            if model.get("crowds") or model.get("veg") or model.get("zone") or model.get("lookdev"):
+            if model.get("crowds") or model.get("veg") or model.get("zone") or model.get("lookdev") or model.get("water"):
                 header = self._line(self.inspector.layout())
                 glyph = QtWidgets.QLabel()
                 glyph.setPixmap(hud_icon(self.section, ACCENT))
@@ -252,6 +252,8 @@ if QtCore is not None:
                 return
             if model.get("lookdev"):
                 return self._build_lookdev(model["lookdev"])
+            if model.get("water"):
+                return self._build_water(model["water"])
             if model.get("veg"):
                 return self._build_veg_inspector(model["veg"])
             z = model.get("zone")
@@ -353,6 +355,104 @@ if QtCore is not None:
             head("Traffic Signals", "sig_on", L["sig_on"])
             for r in L["signals"]:
                 spin(*r, on=L["sig_on"])
+
+        def _build_water(self, W):
+            """1.64: which water, then Shape, Look or Motion. A value commits when its box loses focus or on Enter."""
+            QW, lay, act = QtWidgets, self.inspector.layout(), self.on_action
+            lay.setSpacing(5)
+
+            def button(row, text, call, active=False, enabled=True, tip=""):
+                b = self._button(self.inspector, text, "seg", active, enabled)
+                b.setToolTip(tip)
+                b.clicked.connect(lambda checked=False: call())
+                row.addWidget(b, 1)
+                return b
+
+            def combo(items, value, call):
+                box = QW.QComboBox(self.inspector)
+                for token, text in items:
+                    box.addItem(text, token)
+                box.setCurrentIndex(max(0, box.findData(value)))
+                box.setFocusPolicy(QtCore.Qt.NoFocus)
+                box.activated.connect(lambda k, b=box: call(b.itemData(k)))
+                return box
+
+            def spin(label, value, lo, hi, call):
+                row = self._line(lay)
+                row.addWidget(QW.QLabel(label), 1)
+                box = QW.QDoubleSpinBox(self.inspector)
+                box.setAccessibleName(label)
+                box.setKeyboardTracking(False)
+                box.setRange(min(lo, value), max(hi, value))
+                box.setDecimals(0 if hi >= 100 else 2)
+                box.setSingleStep(10. if hi >= 100 else 1. if hi >= 10 else .05)
+                box.setValue(value)
+                box.setFixedWidth(96)
+                box.editingFinished.connect(lambda b=box, v=box.value(): b.value() != v and call(b.value()))
+                row.addWidget(box)
+
+            row = self._line(lay)
+            row.addWidget(combo(W["bodies"], W["body"], lambda v: act("body", value=v)), 1)
+            b = self._button(self.inspector, "On" if W["on"] else "Off", "seg", W["on"])
+            b.setAccessibleName("Water")
+            b.clicked.connect(lambda checked=False: act("toggle", key="wt_on"))
+            row.addWidget(b)
+            if not W["on"]:
+                return
+            row = self._line(lay)
+            for token, text in WATER_TABS:
+                button(row, text, lambda t=token: act("tab", value=t), W["tab"] == token)
+            hud_divider(lay)
+            S = W["shape"]
+            if W["tab"] == "shape":
+                if S["kind"] == "open":
+                    spin("Level (m)", S["level"], -20, 5, lambda v: act("set", key="wt_sea_level", value=v))
+                elif W["body"]:
+                    if S["editable"]:
+                        if S["width"]:
+                            spin("Width (m)", S["width"], 4, 600, lambda v: act("width", value=v))
+                        row = self._line(lay)
+                        if S["kind"] in ("river", "canal", "sea"):
+                            button(row, "Other Side" if S["kind"] == "sea" else "Reverse Flow", lambda: act("flip"))
+                        button(row, "Delete", lambda: act("delete"))
+                    else:
+                        note = QW.QLabel("From the map: its outline follows the map." if S["kind"] == "map" else "Drawn before 1.64: draw it again to reshape it.")
+                        note.setObjectName("dim")
+                        lay.addWidget(note)
+                        if S["kind"] != "map":
+                            button(self._line(lay), "Delete", lambda: act("delete"))
+                else:
+                    spin("New River / Canal Width (m)", S["new_width"], 4, 600, lambda v: act("set", key="ia_wt_width", value=v))
+                    spin("New Sea Beach (m)", S["beach"], 0, 200, lambda v: act("set", key="ia_shore_beach", value=v))
+                    row = self._line(lay)
+                    button(row, "Sea on the %s" % S["side"].title(), lambda: act("side"), tip="The side of the coast line the sea lies on.")
+                    button(row, "Open Water", lambda: act("toggle", key="wt_sea_on"), S["open"], tip="A sea all round and under the city.")
+                return
+            row = self._line(lay)
+            row.addWidget(QW.QLabel("Preset"), 1)
+            row.addWidget(combo(W["presets"], W["preset"], lambda v: act("water", key="preset", value=v)))
+            for key, label, value in W["colors"]:
+                row = self._line(lay)
+                row.addWidget(QW.QLabel(label), 1)
+                swatch = self._button(self.inspector, "", "seg")
+                rgb = QtGui.QColor.fromRgbF(*[min(1., max(0., v)) ** (1 / 2.2) for v in value])
+                swatch.setStyleSheet("background: %s; min-width: 90px;" % rgb.name())
+
+                def pick(checked=False, start=rgb, key=key, label=label):
+                    c = QW.QColorDialog.getColor(start, self.parent, label + " water colour")
+                    if c.isValid():
+                        act("water", key=key, value=(c.redF() ** 2.2, c.greenF() ** 2.2, c.blueF() ** 2.2))
+                swatch.clicked.connect(pick)
+                row.addWidget(swatch)
+            if W["tab"] == "motion":
+                row = self._line(lay)
+                button(row, "Animated" if W["animate"] else "Still", lambda: act("toggle", key="wt_animate"), W["animate"])
+                if W["animate"]:
+                    spin("Loop (frames)", W["loop"], 24, 960, lambda v: act("set", key="wt_loop", value=v))
+            for key, label, value, lo, hi in W["rows"]:
+                spin(label, value, lo, hi, lambda v, k=key: act("water", key=k, value=v))
+            if W["own"]:
+                button(self._line(lay), "Reset to City Water", lambda: act("reset"))
 
         def _build_row(self, lay, L, is_open):
             row = QtWidgets.QFrame(self.inspector)

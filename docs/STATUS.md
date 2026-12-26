@@ -16,6 +16,7 @@ Keep this file under 60 lines. Update it when a version is released or work star
   Keep workstation paths in local notes.
 
 ## In progress
+- City 1.64 [Water section](REFERENCE.md#water-in-164): built and committed locally, not pushed or released. All 25 suites pass (HYTHON). Stills in Karma XPU. The HUD is checked offscreen only, no live GUI check. Private Manhattan Live v017 uses it. ? 2026-12-26
 - City 1.63 performance and 3D Roads tool ([design](superpowers/specs/2026-12-22-road-tool-1.63-design.md)): built and committed locally, not pushed or released. All 24 suites pass. Drawing, height, length, snapping, bridges, railway and interchange groups checked in Houdini 22 (VK viewer); the demo rendered in Karma XPU. Ctrl wheel not checked by hand. Road edit on Manhattan 20 s, target was 10 s. · 2026-12-22
 - City 1.63: corner pieces lost at paving cells are fixed. `otls/metropolaris_city_1.63.hda` is rebuilt with the fix (local, untracked until release); all 24 suites pass on it (HYTHON). No live GUI check. · 2026-12-25
 

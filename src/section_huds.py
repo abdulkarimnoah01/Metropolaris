@@ -6,10 +6,10 @@
 import re
 import json
 
-SECTIONS = ("plan", "keyzones", "vegetation", "atmosphere", "traffic", "crowds", "lookdev")  # 1.59 lookdev
-SECTION_LABELS = {"plan": "Plan / Layout", "keyzones": "Key Zones", "vegetation": "Vegetation", "atmosphere": "Atmosphere", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev"}
-SECTION_MODE = {"plan": "inspect", "keyzones": "kz", "vegetation": "veg", "atmosphere": "emitter", "traffic": "traffic", "crowds": "crowds", "lookdev": "lookdev"}  # the tool a section opens on
-_SECTION_OF = {"kz": "keyzones", "veg": "vegetation", "emitter": "atmosphere", "traffic": "traffic", "crowds": "crowds", "lookdev": "lookdev"}
+SECTIONS = ("plan", "keyzones", "vegetation", "atmosphere", "traffic", "crowds", "lookdev", "water")  # 1.59 lookdev; 1.64 water
+SECTION_LABELS = {"plan": "Plan / Layout", "keyzones": "Key Zones", "vegetation": "Vegetation", "atmosphere": "Atmosphere", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev", "water": "Water"}
+SECTION_MODE = {"plan": "inspect", "keyzones": "kz", "vegetation": "veg", "atmosphere": "emitter", "traffic": "traffic", "crowds": "crowds", "lookdev": "lookdev", "water": "water"}  # the tool a section opens on
+_SECTION_OF = {"kz": "keyzones", "veg": "vegetation", "emitter": "atmosphere", "traffic": "traffic", "crowds": "crowds", "lookdev": "lookdev", "water": "water"}
 KZ_BAR = (("select", "Select"), ("polygon", "Polygon"), ("freehand", "Freehand"))
 
 
@@ -366,6 +366,87 @@ def lookdev_do(node, act, **kw):
             node.parmTuple("lamp_color").set(tuple(float(v) for v in kw["value"]))
         else:
             raise ValueError("Lookdev HUD: %s %s is not a lighting control" % (act, kw.get("key") or kw.get("tool") or ""))
+    return ""
+
+
+# 1.64 Water HUD: the drawing tools on the bar; the picked water (or the whole city's) in the inspector: Shape, Look, Motion
+WATER_TOOLS = (("select", "Select"), ("river", "River"), ("canal", "Canal"), ("lake", "Lake"), ("sea", "Sea"), ("island", "Island"))
+WATER_TABS = (("shape", "Shape"), ("look", "Look"), ("motion", "Motion"))
+WATER_TIPS = {"select": "Click a water to pick it   |   Drag points and the bank   |   Ctrl add point   Shift remove   Delete",
+              "river": "Click along the river, downstream", "canal": "Click along the canal, downstream",
+              "lake": "Click round the lake", "sea": "Click along the coast", "island": "Click round the island, inside a drawn water"}
+
+
+def water_hud_state(node, m, authored, drawing=0):
+    tool, tab = (node.parm(k).evalAsString() for k in ("ia_wt_tool", "ia_wt_tab"))
+    bodies, sel = m.water_bodies(node), node.evalParm("ia_wt_sel")
+    body = next((b for b in bodies if b["id"] == sel), None)
+    sel = body["id"] if body else ""
+    row = m.water_row(node, sel) if sel else 0
+    name = lambda k: "wtb_%s%d" % (k, row) if row else "wt_" + k
+    rec = next((r for r in authored["site"]["lakes"] if r["id"] == sel), {})
+    keys = {"look": ("clarity", "depth", "rough", "size", "gain", "foam"), "motion": ("current", "wind", "winddir", "amp")}.get(tab, ())
+    rows = [(k,) + _lookdev_row(node, name(k), node.parm(name(k)).parmTemplate().label())[1:] for k in keys]
+    preset = node.parm(name("preset"))
+    shape = {"kind": body["kind"] if body else "", "editable": bool(rec.get("line")), "width": rec.get("width"),
+             "new_width": node.evalParm("ia_wt_width"), "beach": node.evalParm("ia_shore_beach"), "side": node.parm("ia_shore_side").evalAsString(),
+             "open": bool(node.evalParm("wt_sea_on")), "level": node.evalParm("wt_sea_level")}
+    tip = ("%d points   |   Click to add   |   Enter to finish   |   Backspace   |   Esc to cancel" % drawing) if drawing else WATER_TIPS[tool]
+    return {"state": "W", "zone": None, "veg": None, "picker": None,
+            "bar": [{"tool": t, "label": l, "active": t == tool} for t, l in WATER_TOOLS],
+            "water": dict(on=bool(node.evalParm("wt_on")), body=sel, bodies=[("", "All Water")] + [(b["id"], b["label"]) for b in bodies],
+                          own=bool(row), tab=tab, tool=tool, rows=rows, shape=shape, preset=preset.evalAsString(),
+                          presets=list(zip(preset.menuItems(), preset.menuLabels())), animate=bool(node.evalParm("wt_animate")),
+                          loop=node.evalParm("wt_loop"), colors=[(k, l, tuple(node.parmTuple(name(k)).eval())) for k, l in
+                                                                 (("shallow", "Shallow"), ("deep", "Deep"))] if tab == "look" else []),
+            "status": "WATER    |    " + tip}
+
+
+def water_do(state, act, **kw):
+    """A click of the Water HUD. Anything but water parameters and drawn waters is refused."""
+    node, m = state.node, state._m()
+    sel = node.evalParm("ia_wt_sel")
+    if act == "tool" and kw.get("tool") in dict(WATER_TOOLS):
+        node.parm("ia_wt_tool").set(kw["tool"])
+    elif act == "tab" and kw.get("value") in dict(WATER_TABS):
+        node.parm("ia_wt_tab").set(kw["value"])
+    elif act == "body" and kw.get("value") in [""] + [b["id"] for b in m.water_bodies(node)]:
+        node.parm("ia_wt_sel").set(kw["value"])
+    elif act == "toggle" and kw.get("key") in ("wt_on", "wt_animate", "wt_sea_on"):
+        with hou.undos.group("Metropolaris Water"):
+            node.parm(kw["key"]).set(0 if node.evalParm(kw["key"]) else 1)
+    elif act == "set" and kw.get("key") in ("ia_wt_width", "ia_shore_beach", "wt_sea_level", "wt_loop"):
+        with hou.undos.group("Metropolaris Water"):
+            node.parm(kw["key"]).set(kw["value"])
+    elif act == "side":
+        node.parm("ia_shore_side").set("left" if node.parm("ia_shore_side").evalAsString() == "right" else "right")
+    elif act == "water":
+        m.water_set(node, sel, kw["key"], kw["value"])
+    elif act == "reset":
+        m.water_forget(node, sel)
+    elif act == "width":
+        state._water_commit(width=kw["value"])
+        return state.shud_msg
+    elif act == "flip":  # a river runs the other way; a sea lies on the other side
+        r = state._water_rec()
+        if r is None:
+            raise ValueError("Pick a drawn water first")
+        if r.get("kind") == "sea":
+            state._water_commit(side="left" if r.get("side", "right") == "right" else "right")
+        else:
+            state._water_commit(line=r["line"][::-1])
+        return state.shud_msg
+    elif act == "delete":
+        a = m.authored_load(node.evalParm("authored"))
+        if sel not in [r["id"] for r in a["site"]["lakes"]]:
+            raise ValueError("Only a drawn water can be deleted")
+        with hou.undos.group("Metropolaris Water"):
+            m.authored_open_remove(a, sel)
+            state._write(a, "Delete Water")
+            m.water_forget(node, sel)
+            node.parm("ia_wt_sel").set("")
+    else:
+        raise ValueError("Water HUD: %s %s is not a water control" % (act, kw.get("key") or kw.get("tool") or kw.get("value") or ""))
     return ""
 
 

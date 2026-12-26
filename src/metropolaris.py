@@ -573,7 +573,7 @@ def deploy_models(snapshot):
         else:
             m.update({k: (float(e[k]) if k == "frontage" else e[k]) for k in ("frontage", "corner", "entrance") if e.get(k)})
             bank.append(dict(m, zone=e["district"], type=ml.FAMILY_OF_TYPE.get(e["type"], e["type"]) if e["type"] else "any",
-                             weight=1.0, tag=True))
+                             weight=float(e.get("weight", 1.0)), tag=True))  # 1.64: weight 0 rests a row, the others keep their names
     return bank, street, missing
 
 
@@ -3066,6 +3066,7 @@ UI_ONLY = {"var_group", "ia_inspect", "ia_veg_planting", "veg_sel",
            "kz_sel", "kz_tpl", "kz_tpl_dir", "ia_kz_tool", "ia_kz_layer", "ia_kz_preset", "ia_kz_radius", "ia_kz_weight", "ia_kz_rot", "ia_kz_info",  # 1.39 Key Zones
            "ia_mode", "ia_zone", "dp_zone", "dp_pick", "ia_radius", "ia_strength", "ia_info", "ia_road_class", "ia_snap", "ia_road_type", "ia_road_mode", "ia_grid_snap", "ia_road_h", "ia_ikind",
            "ia_shore_side", "ia_shore_island", "ia_shore_beach",  # 1.36
+           "ia_wt_tool", "ia_wt_sel", "ia_wt_tab", "ia_wt_width",  # 1.64 Water
            "ia_stamp_src", "ia_stamp_fam",
            "ia_stamp_w", "ia_stamp_d", "ia_stamp_h", "ia_stamp_file", "ia_stamp_pick", "ia_stamp_size", "ia_stamp_rot",
            "ia_stamp_align", "ia_stamp_overlap", "ia_style",
@@ -7459,7 +7460,8 @@ def _site_fill(site):
                 "shapes": [{"id": str(r["id"]), "pts": [[round(float(x), 3), round(float(z), 3)] for x, z in r["pts"]]}
                            for r in site.get("shapes", ())],
                 "lakes": [dict({"id": str(r["id"]), "pts": polygon_check(r["pts"]), "band": _lake_band(r.get("band", LAKE_BAND))},
-                               **({"kind": r["kind"]} if r.get("kind") in ("river", "sea") else {}),  # 1.32
+                               **({"kind": r["kind"]} if r.get("kind") in ("river", "sea", "canal") else {}),  # 1.32; 1.64 canal
+                               **_water_source(r),  # 1.64
                                **({"beach": [[round(float(x), 2), round(float(z), 2)] for x, z in r["beach"]],
                                    "closed": bool(r.get("closed"))} if r.get("beach") else {}))  # 1.36 shores
                           for r in site.get("lakes", ())],
@@ -7628,7 +7630,7 @@ def authored_lake_add(a, pts, band=LAKE_BAND):
     its id lk_###."""
     site = _site(a)
     lid = _next_id(site["lakes"], "lk_")
-    site["lakes"].append({"id": lid, "pts": _simple_ring(smooth_ring(pts), "lake"), "band": _lake_band(band)})
+    site["lakes"].append(water_shape({"id": lid, "band": _lake_band(band), "line": pts}))
     return lid
 
 
@@ -7731,20 +7733,29 @@ def _unit(a, b):
     return ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
 
 
-def river_ring(pts, width=RIVER_WIDTH):
+def river_ring(pts, width=RIVER_WIDTH, smooth=2, run=None):
     """1.32 Blueprint River: the water ring [(x, z), ...] of a river drawn along `pts` (at least two points), `width` m
-    across, smoothed, and running RIVER_RUN m on past both ends. ValueError when it would cross itself."""
+    across, smoothed, and running RIVER_RUN m on past both ends. ValueError when it would cross itself. 1.64: a canal has `smooth` 0 (it
+    keeps its corners) and `run` 0 (it ends where it was drawn)."""
     if not 5.0 <= float(width) <= 500.0:
         raise ValueError("a river's Width is 5 to 500 m, not %g" % float(width))
-    q = _thin(pts, max(10.0, float(width) / 2))
-    if len(q) < 2:
-        raise ValueError("A river needs two different points")
-    u0, un = _unit(q[1], q[0]), _unit(q[-2], q[-1])
-    q = [(q[0][0] + u0[0] * RIVER_RUN, q[0][1] + u0[1] * RIVER_RUN)] + q + [(q[-1][0] + un[0] * RIVER_RUN, q[-1][1] + un[1] * RIVER_RUN)]
-    rings = river_rings(q, float(width), smooth=2)
+    q = river_line(pts, width, run)
+    rings = river_rings(q, float(width), smooth=smooth)
     if len(rings) != 1:
         raise ValueError("The river bends too sharply for %g m of width: draw a gentler course or a narrower river" % float(width))
     return polygon_check(rings[0])
+
+
+def river_line(pts, width, run=None):
+    """The centre line a river is built on: `pts` thinned to its width and run on past both ends (`run` m, RIVER_RUN by default)."""
+    run = RIVER_RUN if run is None else run
+    q = _thin(pts, max(10.0, float(width) / 2))
+    if len(q) < 2:
+        raise ValueError("A river needs two different points")
+    if not run:
+        return q
+    u0, un = _unit(q[1], q[0]), _unit(q[-2], q[-1])
+    return [(q[0][0] + u0[0] * run, q[0][1] + u0[1] * run)] + q + [(q[-1][0] + un[0] * run, q[-1][1] + un[1] * run)]
 
 
 def _coast(pts):
@@ -7775,7 +7786,15 @@ def authored_river_add(a, pts, width=RIVER_WIDTH, band=LAKE_BAND):
     Returns its id lk_###."""
     site = _site(a)
     lid = _next_id(site["lakes"], "lk_")
-    site["lakes"].append({"id": lid, "pts": river_ring(pts, width), "band": _lake_band(band), "kind": "river"})
+    site["lakes"].append(water_shape({"id": lid, "band": _lake_band(band), "kind": "river", "line": pts, "width": width}))
+    return lid
+
+
+def authored_canal_add(a, pts, width=20.0, band=0.0):
+    """1.64 Water: add a canal: a river with straight stretches and mitred corners. Returns its id lk_###."""
+    site = _site(a)
+    lid = _next_id(site["lakes"], "lk_")
+    site["lakes"].append(water_shape({"id": lid, "band": _lake_band(band), "kind": "canal", "line": pts, "width": width}))
     return lid
 
 
@@ -7784,7 +7803,7 @@ def authored_sea_add(a, pts, water="right", band=0.0):
     coast line `pts`. Its band is off: it would plant the whole shore. Returns its id lk_###."""
     site = _site(a)
     lid = _next_id(site["lakes"], "lk_")
-    site["lakes"].append({"id": lid, "pts": sea_ring(pts, water), "band": _lake_band(band), "kind": "sea"})
+    site["lakes"].append(water_shape({"id": lid, "band": _lake_band(band), "kind": "sea", "line": pts, "side": water}))
     return lid
 
 
@@ -7832,14 +7851,108 @@ def authored_shore_add(a, pts, water="right", beach=BEACH_WIDTH, closed=False):
     on the land side. One lake record of kind sea: `beach` is the coast line, `closed` its flag. Returns its id lk_###."""
     site = _site(a)
     lid = _next_id(site["lakes"], "lk_")
-    if closed:
-        coast = _simple_ring(smooth_ring(pts), "shore")
-        ring, line = island_water(coast), [list(p) for p in coast]
-    else:
-        line = _coast(pts)
-        ring, line = sea_ring(pts, water), [[round(x, 2), round(z, 2)] for x, z in line]
-    site["lakes"].append({"id": lid, "pts": ring, "band": _lake_band(beach), "kind": "sea", "beach": line, "closed": bool(closed)})
+    site["lakes"].append(water_shape({"id": lid, "band": _lake_band(beach), "kind": "sea", "beach": [], "closed": bool(closed), "line": pts,
+                                      "side": water}))
     return lid
+
+
+def _water_source(r):
+    """1.64: what a lake, river, canal or sea was drawn from, so it can be reshaped later: the line, its width, the side the sea
+    lies on, the islands cut out of it. A record from before 1.64 has none of it and keeps its outline."""
+    xy = lambda pts: [[round(float(x), 2), round(float(z), 2)] for x, z in pts]
+    out = {}
+    if r.get("line"):
+        out["line"] = xy(r["line"])
+    if r.get("width"):
+        out["width"] = float(r["width"])
+    if r.get("side") in ("right", "left"):
+        out["side"] = r["side"]
+    if r.get("islands"):
+        out["islands"] = [xy(i) for i in r["islands"]]
+    return out
+
+
+def water_shape(r):
+    """1.64: the record `r` with its outline (and a shore's beach line) made again from its line. ValueError when the line cannot be water."""
+    r = dict(r, **_water_source(r))
+    kind, line = r.get("kind"), r["line"]
+    if kind in ("river", "canal"):
+        ring = river_ring(line, r["width"], *(() if kind == "river" else (0, 0)))
+    elif kind == "sea":
+        if r.get("closed"):
+            coast = _simple_ring(smooth_ring(line), "shore")
+            ring, r["beach"] = island_water(coast), [list(p) for p in coast]
+        else:
+            ring = sea_ring(line, r.get("side", "right"))
+            if "beach" in r:
+                r["beach"] = [[round(x, 2), round(z, 2)] for x, z in _coast(line)]
+    else:
+        ring = _simple_ring(smooth_ring(line), "lake")
+    for island in r.get("islands", ()):
+        ring = _cut_island(ring, _simple_ring(smooth_ring(island), "island"))
+    r["pts"] = ring
+    return r
+
+
+def _cut_island(outer, inner):
+    """1.64: the ring `outer` without the island `inner`: joined by a 0.5 m slit where the two are closest, so it stays one ring."""
+    outer, inner = [tuple(p) for p in outer], [tuple(p) for p in inner]
+    if not all(_pip(np.array([x]), np.array([z]), outer)[0] for x, z in inner):
+        raise ValueError("An island has to lie inside the water")
+    area = lambda r: sum(r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1] for i in range(len(r)))
+    if area(inner) * area(outer) > 0:
+        inner.reverse()
+    O, I = np.array(outer), np.array(inner)
+    D = np.hypot(O[:, None, 0] - I[None, :, 0], O[:, None, 1] - I[None, :, 1])
+    for flat in np.argsort(D, axis=None)[:200]:
+        i, k = np.unravel_index(int(flat), D.shape)
+        if not _crosses_ring(outer[i], inner[k], outer) and not _crosses_ring(outer[i], inner[k], inner):
+            break
+    else:
+        raise ValueError("The island is too close to the shore")
+    d = _unit(outer[i], inner[k])
+    s = lambda p, w: (p[0] - d[1] * w, p[1] + d[0] * w)
+    best = None
+    for w in (.5, -.5):  # the slit opens to the side that keeps the ring simple
+        ring = outer[:i] + [outer[i]] + inner[k:] + inner[:k] + [s(inner[k], w), s(outer[i], w)] + outer[i + 1:]
+        try:
+            best = polygon_check(ring)
+            break
+        except ValueError:
+            continue
+    if best is None:
+        raise ValueError("The island is too close to the shore")
+    return best
+
+
+def authored_island_add(a, oid, pts):
+    """1.64 Water: cut an island (dry land) out of the lake, river or sea `oid`. Returns `oid`."""
+    r = _water_record(a, oid)
+    r.update(water_shape(dict(r, islands=r.get("islands", []) + [pts])))
+    return oid
+
+
+def _water_record(a, oid):
+    r = next((r for r in _site(a)["lakes"] if r["id"] == oid), None)
+    if r is None:
+        raise ValueError("The water %s no longer exists" % oid)
+    if not r.get("line"):
+        raise ValueError("%s was drawn before 1.64 and keeps its outline: draw it again to reshape it" % oid)
+    return r
+
+
+def authored_water_edit(a, oid, line=None, width=None, side=None):
+    """1.64 Water: reshape the water `oid`: a new `line`, `width` (m) or `side` of the coast; its id, islands, band and look stay."""
+    r = _water_record(a, oid)
+    new = dict(r)
+    if line is not None:
+        new["line"] = line
+    if width is not None and r.get("kind") in ("river", "canal"):
+        new["width"] = float(width)
+    if side is not None and r.get("kind") == "sea":
+        new["side"] = side
+    r.update(water_shape(new))
+    return oid
 
 
 def authored_park_add(a, pts, edge="street", smooth=False):
@@ -8060,7 +8173,8 @@ PROGRESS = ("planned", "massing", "populated", "art_directed", "dressed", "lookd
 PROPOSAL_KINDS = ("road", "district", "site", "site_add", "road_edit", "remove_road", "cells", "cell_size", "area_add",
                   "area_remove", "shape_add", "shape_remove", "zone_cells", "lake_add", "park_add", "open_remove",
                   "override", "mark", "forget", "camera_remove", "palette", "dress", "lookdev",
-                  "river_add", "sea_add", "cut_add", "cut_remove", "shore_add", "bridge_add", "interchange_add", "remove_assets")  # 1.32; 1.34 cuts; 1.36 shores, bridges, Demolish
+                  "river_add", "sea_add", "cut_add", "cut_remove", "shore_add", "bridge_add", "interchange_add", "remove_assets", "canal_add", "island_add",
+                  "water_edit")  # 1.32; 1.34 cuts; 1.36 shores, bridges, Demolish
 _BP_DEFAULT = dict(rev=0, stage="boundary", live=True, proposals=[], progress={}, review=[])  # review: 1.25
 
 
@@ -8134,6 +8248,7 @@ def _apply_proposal(a, kind, data):
           "forget": authored_forget, "camera_remove": authored_camera_remove, "palette": authored_palette,
           "dress": authored_dress, "lookdev": _lookdev_edit,
           "river_add": authored_river_add, "sea_add": authored_sea_add, "shore_add": authored_shore_add,
+          "canal_add": authored_canal_add, "island_add": authored_island_add, "water_edit": authored_water_edit,
           "bridge_add": authored_bridge_add, "interchange_add": authored_interchange_add, "remove_assets": authored_remove_assets,
           "cut_add": authored_cut_add, "cut_remove": authored_cut_remove}.get(kind)
     if kind in ("override", "mark", "forget"):
@@ -8388,6 +8503,8 @@ def blueprint_layers(ix, a, b, sel=None):
             props.append((p["id"], p["kind"], d["pts"]))
         elif p["kind"] == "river_add":  # 1.32: the water the line will make, drawn as a lake
             props.append((p["id"], "lake_add", river_ring(d["pts"], d.get("width", RIVER_WIDTH))))
+        elif p["kind"] == "canal_add":
+            props.append((p["id"], "lake_add", river_ring(d["pts"], d.get("width", 20.0), 0, 0)))
         elif p["kind"] == "sea_add":
             props.append((p["id"], "lake_add", sea_ring(d["pts"], d.get("water", "right"))))
         elif p["kind"] == "bridge_add":  # 1.36: the bridge's line
@@ -13237,7 +13354,7 @@ def cook(lop):
          for p in hda.parms() if not isinstance(p.parmTemplate(), (hou.ButtonParmTemplate, hou.SeparatorParmTemplate, hou.LabelParmTemplate,
                                                                     hou.FolderSetParmTemplate))
          and p.name() not in OPTIMIZE_ONLY and p.name() not in UI_ONLY and not atmo_only(p.name())
-         and not p.name().startswith(("traffic_", "crowd_", "paving_", "lamp_", "sig_", "kr_", "night_", "gs_"))}
+         and not p.name().startswith(("traffic_", "crowd_", "paving_", "lamp_", "sig_", "kr_", "night_", "gs_", "wt_"))}
     # 1.12: the camera, LOD, display and viewport-proxy parameters are read by the next node (cook_optimize), so editing them
     # or scrubbing the frame never re-cooks the city
     P["render_later"] = 1  # Optional native Karma branch downstream of artist overrides

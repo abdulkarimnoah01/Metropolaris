@@ -1,4 +1,4 @@
-"""Build otls/metropolaris_city_1.63.hda from src/, plus the demo HIP and published USD. Run with hython.
+"""Build otls/metropolaris_city_1.64.hda from src/, plus the demo HIP and published USD. Run with hython.
 
     hython tools/build_metropolaris.py
 """
@@ -17,11 +17,12 @@ import build_atmosphere  # noqa: E402  1.28: the atmosphere layer asset (tools/b
 import metropolaris as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
+exec(compile(Path(ROOT, "src/water.py").read_text(encoding="utf8"), "water.py", "exec"), m.__dict__)  # 1.64: its presets fill the Water section
 # otls/ beside the HIP: Houdini scans $HIP/otls on load, so the project folder can move
 # METROPOLARIS_OTLS_DIR builds into another folder (e.g. otls/h20.5 with an older Houdini) and skips the demo files
 OTLS = os.environ.get("METROPOLARIS_OTLS_DIR", "").replace("\\", "/") or ROOT + "/otls"
-HDA = OTLS + "/metropolaris_city_1.63.hda"
-ATMO_LAYER = "metropolaris::atmolayer::1.63"  # stored in HDA beside the city
+HDA = OTLS + "/metropolaris_city_1.64.hda"
+ATMO_LAYER = "metropolaris::atmolayer::1.64"  # stored in HDA beside the city
 HIP = ROOT + "/metropolaris_demo_v003.hip"
 PY = hou.scriptLanguage.Python
 
@@ -350,7 +351,7 @@ _ia_info.setDefaultExpression(("hou.pwd().hdaModule().authored_info(hou.pwd())",
 _ia_info.setDefaultExpressionLanguage((PY,))
 _ia_info.setConditional(hou.parmCondType.DisableWhen, "{ tile_size >= 0 }")  # always: read only
 m_IA_MODES = ("inspect", "zone", "height", "demolish", "lock", "road", "density", "district", "regen", "stamp",
-              "override", "edit", "emitter", "rail", "veg", "kz", "traffic", "crowds", "lookdev")  # src/city_state.py MODES without RETIRED (1.26: style, sculpt); 1.39 kz last
+              "override", "edit", "emitter", "rail", "veg", "kz", "traffic", "crowds", "lookdev", "water")  # src/city_state.py MODES without RETIRED (1.26: style, sculpt); 1.39 kz last
 KZ = _keyzones()  # 1.39 Key Zones: (zones, master, files, templates, rules, the Interactive tab's tool settings)
 def _lighting():
     """1.59 Lookdev > Lighting: one city-wide set for the street lamps and one for the signals. Read only by the lighting and signal_look nodes; cook() skips the lamp_ and sig_ prefixes, so a lighting edit never rebuilds the city."""
@@ -1190,7 +1191,7 @@ TABS = (  # 1.38: the tabs in build order; the three sections below sort them (V
            hide_label(hou.LabelParmTemplate("ia_label", "", column_labels=("Press Enter in the viewport; the HUD lists the keys.",))),
            menu("ia_mode", "Tool", m_IA_MODES, ("Inspect / Select", "Zoning", "Height Brush", "Demolish", "Lock Brush", "Roads",
                                                 "Legacy / Density", "Legacy / Districts", "Legacy / Regenerate", "Place",
-                                                "Legacy / Override", "Buildings", "Emitter", "Railways", "Vegetation", "Key Zone", "Traffic", "Crowds", "Lookdev"),
+                                                "Legacy / Override", "Buildings", "Emitter", "Railways", "Vegetation", "Key Zone", "Traffic", "Crowds", "Lookdev", "Water"),
                 "The tool of the viewport Interactive Mode. Press F6 for Edit Mode to use the single keys shown on the HUD."),
            hide_unless(flt("ia_radius", "Brush Radius", 40, 1, 500, "Radius in metres of the Zone, Height, Density and Regenerate "
                            "brushes (Shift + mousewheel)."),
@@ -1238,6 +1239,15 @@ TABS = (  # 1.38: the tabs in build order; the three sections below sort them (V
                              txt("ia_inspect", "Details", "", "Read only. Everything the city knows about the building, street asset "
                                  "or plant you clicked with Inspect: district, Library category and type, the asset and its Library "
                                  "entry, how it was chosen, edits and ID AOV codes.", tags={"editor": "1", "editorlines": "8-14"})), "inspect"),
+           hide_unless(group("g_water", "Water",  # 1.64
+                             menu("ia_wt_tool", "Water Tool", ("select", "river", "canal", "lake", "sea", "island"),
+                                  ("Select", "River", "Canal", "Lake", "Sea", "Island"),
+                                  "Select: click a water, drag its points or its bank. The others: click points, Enter finishes. The "
+                                  "look and motion are in the Water section."),
+                             flt("ia_wt_width", "New Width (m)", 60, 4, 600, "Width of the next river or canal."),
+                             txt("ia_wt_sel", "Selected Water", "", "The water the Water HUD edits; empty: all of it.", is_hidden=True),
+                             menu("ia_wt_tab", "Water Tab", ("shape", "look", "motion"), ("Shape", "Look", "Motion"),
+                                  "The open tab of the Water HUD.", hidden=True)), "water"),
            hide_unless(group("g_stamp", "Building Stamp",
                              menu("ia_stamp_src", "Stamp Source", ("procedural", "model"), ("Procedural Building", "USD Model"),
                                   "Building Stamp: a procedural building of the type below, or a USD model (a Building HDA "
@@ -1447,11 +1457,76 @@ def karma_section():
             "{ kr_enable == 0 }"))
 
 
+# 1.64 Water: the look and motion of every water surface, city-wide and per body. Read by the water node only (m.cook_water).
+WT_OFF = "{ wt_on == 0 }"
+WT_PARMS = (  # key, label, low, high, help, group
+    ("shallow", "Shallow Colour", 0, 1, "Colour of the water where it is shallow."),
+    ("deep", "Deep Colour", 0, 1, "Colour of deep water. Real water is dark: most of what you see is reflected sky."),
+    ("clarity", "Clarity (m)", .1, 20, "Depth at which the shallow colour has mostly given way to the deep one."),
+    ("depth", "Depth (m)", .2, 60, "Depth in the middle of the water. It shelves up to the bank."),
+    ("rough", "Roughness", 0, .5, "Softness of the reflections."),
+    ("size", "Ripple Size", .1, 4, "Scale of the ripples."),
+    ("gain", "Ripple Gain", 0, 3, "Strength of the ripples; the wind sets how strong they are at 1."),
+    ("foam", "Foam", 0, 1, "Whitecaps on open water and a broken line of foam along the shore."),
+    ("current", "Current (m/s)", 0, 4, "Speed of the flow: along the course of a river or canal, with the wind elsewhere."),
+    ("wind", "Wind (m/s)", 0, 20, "Wind over the water: stronger wind, steeper ripples."),
+    ("winddir", "Wind Towards", 0, 360, "Degrees the wind blows towards: 0 east, 90 south. Rivers and canals follow their course instead."),
+    ("amp", "Wave Height (m)", 0, 3, "Long waves, from rest level to crest."))
+
+
+def water_parms(prefix="wt_", suffix="", cond=None, tag=lambda t: t):
+    out = []
+    first = m.WATER_PRESETS["city_river"][1]
+    call = "hou.phm().water_apply_preset(kwargs['node']%s)" % (", int(kwargs['script_multiparm_index'])" if suffix else "")
+    out.append(hou.MenuParmTemplate(prefix + "preset" + suffix, "Preset", ("custom",) + tuple(m.WATER_PRESETS),
+                                    ("Custom",) + tuple(v[0] for v in m.WATER_PRESETS.values()), default_value=2,
+                                    script_callback=call, script_callback_language=PY,
+                                    help="Writes the look and the motion below; edit from there."))
+    for k, label, lo, hi, h in WT_PARMS:
+        if k in ("shallow", "deep"):
+            t = hou.FloatParmTemplate(prefix + k + suffix, label, 3, default_value=first[k], min=0, max=1, look=hou.parmLook.ColorSquare,
+                                      naming_scheme=hou.parmNamingScheme.RGBA, help=h)
+        else:
+            t = flt(prefix + k + suffix, label, first[k], lo, hi, h)
+        out.append(t)
+    if cond:
+        for t in out:
+            off_unless(t, cond)
+    return out
+
+
+_wt = water_parms(cond=WT_OFF)
+WATER = (
+    hou.ToggleParmTemplate("wt_on", "Water", default_value=True,
+                           help="Surface, colour, waves and motion for every lake, river, canal, sea and map water. Off: flat dark polygons."),
+    _wt[0],
+    group("g_wt_look", "Look", *_wt[1:9]),
+    group("g_wt_motion", "Motion",
+          off_unless(hou.ToggleParmTemplate("wt_animate", "Animate", default_value=True,
+                     help="Move the waves and the current. Off: still water, no time samples."), WT_OFF),
+          *_wt[9:],
+          off_unless(num("wt_loop", "Loop (frames)", 240, 24, 960, "The motion repeats without a jump after this many frames."), "{ wt_on == 0 } { wt_animate == 0 }"),
+          off_unless(num("wt_start", "First Frame", 1, -100, 1000, "Frame the loop starts on."), "{ wt_on == 0 } { wt_animate == 0 }")),
+    group("g_wt_open", "Open Water",
+          off_unless(hou.ToggleParmTemplate("wt_sea_on", "Open Water", default_value=False,
+                     help="A sea all round and under the city, for an island or a harbour. Give it its own look as a Water Body."), WT_OFF),
+          off_unless(flt("wt_sea_level", "Level (m)", -1, -20, 5, "Height of the open water. Keep it under the ground of the city."), "{ wt_on == 0 } { wt_sea_on == 0 }"),
+          off_unless(flt("wt_sea_size", "Size (km)", 60, 5, 200, "Width of the open water."), "{ wt_on == 0 } { wt_sea_on == 0 }")),
+    group("g_wt_bodies", "Water Bodies",
+          hou.FolderParmTemplate("wt_bodies", "Own Look", folder_type=hou.folderType.MultiparmBlock, parm_templates=(
+              hou.StringParmTemplate("wt_body#", "Body", 1, item_generator_script="hou.pwd().hdaModule().water_body_menu(hou.pwd())",
+                                     item_generator_script_language=PY, menu_type=hou.menuType.StringReplace,
+                                     help="The water this row is for: a drawn one, one of the map, or the Open Water."),
+              *water_parms("wtb_", "#")))),
+    off_unless(txt("wt_cache", "Texture Folder", "$HIP/cache/water", "Two small ripple textures are written here once.",
+                   string_type=hou.stringParmType.FileReference, file_type=hou.fileType.Directory), WT_OFF))
+
 SEC_LOOK = ("Lookdev", "Atmosphere")  # the tabs of the Lookdev & Atmosphere section; every other tab is in Plan & Layout
 ptg = hou.ParmTemplateGroup((
     section("Plan & Layout", "s_plan", *[t for t in TABS if t.label() not in SEC_LOOK]),
     section("Key Zones", "s_keyzones", *KZ[:-1]),  # 1.39 high-detail dressing zones, before Vegetation
     section("Vegetation & Parks", "s_vegetation", *_vegetation()[:-1]),  # 1.37 the Vegetation tab, 1.38 a section of its own
+    section("Water", "s_water", *WATER),  # 1.64
     section("Traffic", "s_traffic",
             menu("traffic_mode", "Simulation", ("off", "lite", "standard"), ("Off", "Lite", "Standard"),
                  "Off keeps the static street dressing. Lite follows lanes. Standard adds queues, signals and merging."),
@@ -1637,7 +1712,10 @@ night.parm("python").set("hou.pwd().parent().hdaModule().cook_night(hou.pwd())")
 gs = sub.createNode("pythonscript","shot_gsplats")
 gs.setInput(0,night)
 gs.parm("python").set("hou.pwd().parent().hdaModule().cook_gs(hou.pwd())")
-over.setInput(0, gs)
+water = sub.createNode("pythonscript", "water")  # 1.64: late, so an edit of the water re-cooks nothing else
+water.setInput(0, gs)
+water.parm("python").set("hou.pwd().parent().hdaModule().cook_water(hou.pwd())")
+over.setInput(0, water)
 over.parm("filepath1").setExpression('chs("../override_layer")')
 over.parm("enable1").setExpression('strlen(chs("../override_layer")) > 0')
 print("handlemissingfiles options:", over.parm("handlemissingfiles").menuItems())
@@ -1667,7 +1745,7 @@ render_switch.parm("input").setExpression('ch("../kr_enable")')
 out.setInput(0, render_switch)
 sub.layoutChildren()
 
-node = sub.createDigitalAsset(name="metropolaris::city::1.63", hda_file_name=HDA, description="Metropolaris",
+node = sub.createDigitalAsset(name="metropolaris::city::1.64", hda_file_name=HDA, description="Metropolaris",
                               min_num_inputs=0, max_num_inputs=1, ignore_external_references=True, create_backup=False)
 d = node.type().definition()
 d.setParmTemplateGroup(ptg)
@@ -1676,7 +1754,7 @@ with open(ROOT + "/src/metropolaris.py", encoding="utf-8") as fh, open(ROOT + "/
     # 1.27: the Library module rides along as a string; metropolaris.library_module() makes it its own module
     with open(ROOT + "/src/osm_import.py", encoding="utf-8") as fo:  # 1.35: the tiled-map reader (the cook and the Map window share it)
         with open(ROOT + "/src/traffic.py", encoding="utf-8") as ft, open(ROOT + "/src/crowds.py", encoding="utf-8") as fc:
-            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/night.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/gsplat.py").read_text(encoding="utf8"))
+            d.addSection("PythonModule", "_ROADWAYS_SRC = %r\n" % Path(ROOT, "src/roadways.py").read_text(encoding="utf8") + "_LIBRARY_SRC = %r\n_OSM_SRC = %r\n" % (fa.read(), fo.read()) + fh.read() + "\n" + ft.read() + "\n" + fc.read() + "\n" + Path(ROOT, "src/signals.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/lighting.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/karma.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/night.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/gsplat.py").read_text(encoding="utf8") + "\n" + Path(ROOT, "src/water.py").read_text(encoding="utf8"))
 d.setExtraFileOption("PythonModule/IsPython", True)
 abi = "cp%d%d" % sys.version_info[:2]
 wheel = Path(ROOT, "vendor", "shapely-2.1.2-%s-%s-win_amd64.whl" % (abi, abi)).read_bytes()

@@ -31,7 +31,7 @@ with zipfile.ZipFile(archive) as z:
         assert z.read(payload + f) == (root / f).read_bytes(), f
         if f.startswith("h22/"):
             assert z.read(payload + "demos/" + f[4:]) == z.read(payload + f), f
-    for f in ("src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py",
+    for f in ("src/water.py", "tests/validate_water.py", "src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py",
               "docs/NIGHT_MODE.md", "docs/HANDOFF.md", "docs/handoff/Manhattan_Live_143.md",
               "h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip", "tests/validate_midtown.py",
               "src/plan_actions.py", "tests/validate_plan.py",

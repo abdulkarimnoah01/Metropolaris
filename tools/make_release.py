@@ -87,7 +87,7 @@ def build(out, allow_dirty=False, ver=None):
     """Write the zip and version.json into `out`; returns (zip path, manifest)."""
     ver = ver or version()
     files = payload_files()
-    required = {"src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py", "docs/NIGHT_MODE.md",
+    required = {"src/water.py", "tests/validate_water.py", "src/gsplat.py", "tests/validate_gsplats.py", "src/night.py", "tests/validate_night.py", "docs/NIGHT_MODE.md",
                 "src/city_paving.py", "src/city_paving_plan.py", "tests/validate_paving.py",
                 "vendor/LICENSE.txt", "vendor/LICENSE_GEOS", "vendor/LICENSE_win32",
                 "h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip", "docs/HANDOFF.md"}

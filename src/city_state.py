@@ -7,6 +7,7 @@
 # under the mouse gets a green box while you drag; the drop replaces it with the asset (Ctrl+Z undoes it).
 import glob
 import json
+import math
 import hou
 import numpy as np
 import os
@@ -25,24 +26,24 @@ except ImportError:
 STATE_NAME = "metropolaris_city"  # replaced by the HDA's DefaultState (one name per version) in createViewerStateTemplate
 STRICT = False  # the tests set it: errors are raised instead of shown in the viewer
 MODES = ("inspect", "zone", "height", "demolish", "lock", "road", "density", "district", "regen", "stamp", "style",
-         "override", "sculpt", "edit", "emitter", "rail", "veg", "kz", "traffic", "crowds", "lookdev")  # append only; 1.59 lookdev; 1.37 rail: the Railway tool; veg: Vegetation; 1.39 kz: Key Zone
+         "override", "sculpt", "edit", "emitter", "rail", "veg", "kz", "traffic", "crowds", "lookdev", "water")  # append only; 1.64 water; 1.59 lookdev; 1.37 rail: the Railway tool; veg: Vegetation; 1.39 kz: Key Zone
 RETIRED = ("style", "sculpt")  # 1.26: off the tool menu and keys; kept in MODES so the code paths and old data stay valid
 LIVE = tuple(md for md in MODES if md not in RETIRED)  # the tools of the menu, the keys and the HUD
 LABELS = {"inspect": "Inspect", "zone": "Zoning Mode", "height": "Height Paint", "demolish": "Demolish", "lock": "Lock",
           "road": "Road Draw", "density": "Density Paint", "district": "District Paint", "regen": "Regional Regenerate",
           "stamp": "Building Stamp", "style": "Architecture Paint", "override": "Override", "sculpt": "Terrain Sculpt",
-          "edit": "Edit Building", "emitter": "Emitter", "rail": "Railway", "veg": "Vegetation", "kz": "Key Zone", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev"}
+          "edit": "Edit Building", "emitter": "Emitter", "rail": "Railway", "veg": "Vegetation", "kz": "Key Zone", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev", "water": "Water"}
 RAIL = ("inspect", "zone", "district", "density", "road", "height", "edit", "override", "stamp", "lock", "demolish", "regen", "emitter", "rail",
-        "veg", "kz", "traffic", "crowds", "lookdev")
+        "veg", "kz", "traffic", "crowds", "lookdev", "water")
 RAIL_LABELS = {"inspect": "Inspect", "zone": "Zoning", "district": "Districts", "density": "Density", "road": "Road", "height": "Height",
                 "edit": "Building", "override": "Override", "stamp": "Stamp", "lock": "Lock", "demolish": "Demolish",
-                "regen": "Regenerate", "emitter": "Emitter", "rail": "Railway", "veg": "Vegetation", "kz": "Key Zone", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev"}
+                "regen": "Regenerate", "emitter": "Emitter", "rail": "Railway", "veg": "Vegetation", "kz": "Key Zone", "traffic": "Traffic", "crowds": "Crowds", "lookdev": "Lookdev", "water": "Water"}
 # Keep the HDA menu tokens and integer offsets intact for scene migrations.
 PLAN_RAIL = ("inspect","zone","road","edit","stamp","demolish","rail")
 LABELS.update(inspect="Inspect / Select", zone="Zoning", road="Roads", edit="Buildings",
               stamp="Place", rail="Railways")
 RAIL_LABELS.update({md:LABELS[md] for md in PLAN_RAIL})
-KEYS = dict(zip(PLAN_RAIL, "QWERTYU"), emitter="D", veg="G", kz="K", traffic="J", crowds="C", lookdev="L")
+KEYS = dict(zip(PLAN_RAIL, "QWERTYU"), emitter="D", veg="G", kz="K", traffic="J", crowds="C", lookdev="L", water="B")
 # Unambiguous older bindings still work inside Edit Mode.
 ALIASES = dict(i="override", p="lock", s="regen", a="demolish", f="rail", o="stamp")
 OPTION_KEYS = {f"option_{number}": str(number) for number in range(1, 10)}
@@ -55,7 +56,7 @@ VIEW_COMMAND_KEYS = {"h.pane.gview.state." + command: key for command, key in
 COMMAND_LABELS = {"toggle_edit": "Toggle Edit Mode", "toggle_hud": "Toggle HUD"}
 HOTKEYS = {"toggle_edit": "F6", "toggle_hud": "Shift+F9"}
 # These tools are displayed by their own HUD sections.
-SECTION_MODES = ("emitter", "veg", "kz", "traffic", "crowds", "lookdev")
+SECTION_MODES = ("emitter", "veg", "kz", "traffic", "crowds", "lookdev", "water")
 EDIT_ACTIONS.update(ALIASES)
 EDIT_KEYS = ("zones", "districts", "density", "height", "styles", "reseed", "ground", "stamps", "overrides", "demolished", "locked",
              "roads", "roads_removed", "edit", "removed")  # the authored lists the HUD's edit counter adds up
@@ -67,7 +68,9 @@ BRUSH = ("zone", "height", "density", "regen", "style", "sculpt")  # the modes w
 STYLE_COLORS = {"generic": (.75, .75, .78), "manhattan": (.75, .35, .2), "tokyo": (.2, .85, .95), "paris": (.95, .85, .55),
                 "gulf": (1.0, .7, .1)}
 POINTS = ("road", "rail")  # the modes that place points (snapping, Enter, Backspace, Esc)
-HINTS = {"lookdev": [("Light the lamps and signals from the Lookdev HUD", "click")], "crowds": [("Direct pedestrians from the Crowds panel", "click")], "traffic": [("Choose the traffic simulation in the HUD", "click")], "inspect": [("Building details in the HUD", "hover"), ("Select the building", "LMB")],
+HINTS = {"water": [("Add a point", "LMB"), ("Finish the line", "Enter"), ("Take the last point back / cancel", "Backspace / Esc"),
+                   ("Select: pick a water, drag its points", "LMB"), ("Select: add a point on the line / remove one", "Ctrl LMB / Shift LMB")],
+         "lookdev": [("Light the lamps and signals from the Lookdev HUD", "click")], "crowds": [("Direct pedestrians from the Crowds panel", "click")], "traffic": [("Choose the traffic simulation in the HUD", "click")], "inspect": [("Building details in the HUD", "hover"), ("Select the building", "LMB")],
          "zone": [("Paint the zone", "LMB drag"), ("Erase back to the procedural zone", "Ctrl LMB drag"), ("Choose the zone", "1-7")],
          "height": [("Raise", "LMB drag"), ("Lower", "Ctrl LMB drag"), ("Reset to the generated height", "Shift LMB drag")],
          "demolish": [("Demolish a building, light, tree, car, person or furniture (again: restore)", "LMB click or drag")],
@@ -223,6 +226,31 @@ def points_geo(pts):
     if len(pts):
         geo.createPoints([tuple(float(v) for v in q) for q in pts])
     return geo
+
+
+def _to_line(p, a, b):
+    """Distance of `p` to the endless line through `a` and `b`."""
+    d = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    return abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / d
+
+
+def _to_segment(p, a, b):
+    """Distance of `p` to the segment `a`-`b`."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = min(1.0, max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / ((dx * dx + dz * dz) or 1.0)))
+    return math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1])
+
+
+def _flow_arrows(line, size):
+    """1.64: an arrow head in the middle of every stretch of `line`, pointing downstream."""
+    out = []
+    for a, b in zip(line, line[1:]):
+        d = math.hypot(b[0] - a[0], b[1] - a[1])
+        if d > 1:
+            ux, uz, mx, mz = (b[0] - a[0]) / d, (b[1] - a[1]) / d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            wing = lambda s: (mx - ux * size + uz * s * size * .6, mz - uz * size - ux * s * size * .6)
+            out.append([wing(1), (mx, mz), wing(-1)])
+    return out
 
 
 def outline_geo(polys, closed=True):
@@ -429,6 +457,7 @@ class CityState(object):
         self.snap_kind = None
         self.stamp_p = None  # Building Stamp: the last ground point, and the HUD line of the stamp under the mouse
         self.stamp_info = "-"
+        self.wt_line = self.wt_grab = None  # 1.64 Water: the line being reshaped, and what is dragged: a point's index or "width"
         self.kz_pts, self.kz_free, self.kz_ctrl, self.kz_cells = [], None, False, {}  # 1.39 Key Zone: polygon corners, the freehand stroke, Ctrl at the press, painted cells
         self.msg = None  # a message for the prompt line, set after the HUD update
         self.sculpt_target = None  # Terrain Sculpt: the ground height where the stroke started (Flatten)
@@ -705,6 +734,8 @@ class CityState(object):
                      "status": "CROWDS    /    %s    |    Frames %s - %s" % (mode.upper(), n.evalParm("traffic_start"), n.evalParm("traffic_end"))}
         elif sec == "lookdev":
             model = lookdev_hud_state(n)
+        elif sec == "water":
+            model = water_hud_state(n, m, self._authored(), len(self.road_pts))
         elif sec == "traffic":
             mode = n.parm("traffic_mode").evalAsString()
             model = {"bar": [{"tool": t, "label": t.title(), "active": t == mode} for t in ("off", "lite", "standard")],
@@ -756,7 +787,9 @@ class CityState(object):
             traceback.print_exc()
             self.shud_msg = "that did not work (see the console)"
         # A lighting action changes no Plan overlays, lot picks or legend.
-        if act != "section" and self._mode() == "lookdev":
+        if act != "section" and self._mode() in ("lookdev", "water"):
+            if self._mode() == "water":
+                self._water_draw(None)
             self._shud_refresh()
             return
         self._overlays(force=True)
@@ -773,6 +806,11 @@ class CityState(object):
             return self._veg_do(act, **kw)
         if sec == "lookdev":
             return lookdev_do(n, act, **kw)
+        if sec == "water":
+            if act == "tool":
+                self._road_clear()
+                self.wt_line = self.wt_grab = None
+            return water_do(self, act, **kw)
         if sec == "crowds" and act == "tool":
             t = kw["tool"]
             if t == "agents":
@@ -901,6 +939,9 @@ class CityState(object):
             self.marks.show(False)
         self.node.parm("ia_mode").set(mode)
         self._road_clear()
+        self.wt_line = self.wt_grab = None
+        if mode == "water":
+            self._water_draw(None)
         self.kz_pts, self.kz_free = [], None
         self.ring.show(False)
         self.hbox.show(False)
@@ -1585,6 +1626,10 @@ class CityState(object):
             self.ring.show(False)
             self.hbox.show(False)
             return False
+        if mode == "water":
+            self.ring.show(False)
+            self.hbox.show(False)
+            return p is not None and self._water_mouse(reason, dev, p, o)
         ix = self._index()
         if mode in POINTS:
             self.ring.show(False)
@@ -2081,6 +2126,190 @@ class CityState(object):
         self._write(a, "Shore")
         self.scene_viewer.setPromptMessage("Metropolaris: shore %s built (%d points)." % (rid, len(pts)))
 
+    # ----- Water (1.64): draw rivers, canals, lakes, seas and islands; reshape a drawn one by its points and its width
+    def _water_tool(self):
+        return self.node.parm("ia_wt_tool").evalAsString()
+
+    def _water_rec(self):
+        """The selected water when it can be reshaped (drawn, with its line kept), else None."""
+        sel = self.node.evalParm("ia_wt_sel")
+        return next((r for r in self._authored()["site"]["lakes"] if r["id"] == sel and r.get("line")), None)
+
+    def _water_grip(self, r):
+        """The width grip of a river or canal: on its bank, beside the middle of the line. None for other waters."""
+        if r.get("kind") not in ("river", "canal"):
+            return None
+        q = r["line"]
+        k = max(1, len(q) // 2)
+        (ax, az), (bx, bz) = q[k - 1], q[k]
+        d = math.hypot(bx - ax, bz - az) or 1.0
+        return ((ax + bx) / 2 - (bz - az) / d * r["width"] / 2, (az + bz) / 2 + (bx - ax) / d * r["width"] / 2)
+
+    def _water_mouse(self, reason, dev, p, o):
+        R, m = hou.uiEventReason, self._m()
+        xz = (float(p[0]), float(p[2]))
+        near = max(3.0, .015 * float(np.linalg.norm(np.array(p) - np.array(o))))  # about 15 pixels at any distance
+        press = reason in (R.Start, R.Picked) and dev.isLeftButton()
+        dist = lambda q: math.hypot(q[0] - xz[0], q[1] - xz[1])
+        if self._water_tool() != "select":
+            if press:
+                self._road_point(xz)
+            self._water_draw(xz)
+            if press:
+                self._hud()
+            return True
+        r = self._water_rec()
+        if press:
+            self.wt_line = self.wt_grab = None
+            if r is not None:
+                q = [list(v) for v in r["line"]]
+                k = min(range(len(q)), key=lambda i: dist(q[i]))
+                grip = self._water_grip(r)
+                if dev.isCtrlKey():  # a new point where the line is clicked
+                    closed = r.get("kind") not in ("river", "canal") and (r.get("kind") != "sea" or r.get("closed"))
+                    spans = range(len(q) if closed else len(q) - 1)
+                    at = min(spans, key=lambda i: _to_segment(xz, q[i], q[(i + 1) % len(q)]))
+                    if _to_segment(xz, q[at], q[(at + 1) % len(q)]) < near * 2:
+                        q.insert(at + 1, list(xz))
+                        self._water_commit(line=q)
+                    return True
+                if dist(q[k]) < near:
+                    if dev.isShiftKey():
+                        self._water_commit(line=q[:k] + q[k + 1:])
+                        return True
+                    self.wt_line, self.wt_grab = dict(r, line=q), k
+                elif grip and dist(grip) < near:
+                    self.wt_line, self.wt_grab = dict(r, line=q), "width"
+            if self.wt_grab is None:
+                x, z = np.array([xz[0]]), np.array([xz[1]])
+                hits = [b["id"] for b in self._authored()["site"]["lakes"] if m._pip(x, z, b["pts"])[0]]
+                self.node.parm("ia_wt_sel").set(hits[-1] if hits else "")
+        elif reason == R.Active and self.wt_line is not None:
+            if self.wt_grab == "width":
+                q = self.wt_line["line"]
+                k = max(1, len(q) // 2)
+                self.wt_line["width"] = round(max(4.0, 2 * _to_line(xz, q[k - 1], q[k])), 1)
+            else:
+                self.wt_line["line"][self.wt_grab] = list(xz)
+        if self.wt_line is not None and reason in (R.Changed, R.Picked):
+            new, self.wt_line, self.wt_grab = self.wt_line, None, None
+            if r is not None and (new["line"] != [list(v) for v in r["line"]] or new.get("width") != r.get("width")):
+                self._water_commit(line=new["line"], width=new.get("width"))
+        self._water_draw(xz)
+        if press or reason in (R.Changed, R.Picked):
+            self._hud()
+        return True
+
+    def _water_say(self, text):
+        self.shud_msg = text
+        self.scene_viewer.setPromptMessage("Metropolaris Water: %s" % text)
+
+    def _water_commit(self, **kw):
+        """Reshape the selected water; a line that cannot be water is refused in words, nothing written."""
+        a = self._m().authored_load(self.node.evalParm("authored"))
+        try:
+            self._m().authored_water_edit(a, self.node.evalParm("ia_wt_sel"), **kw)
+        except ValueError as e:
+            self._water_say("%s." % e)
+            return False
+        self.shud_msg = ""
+        self._write(a, "Water Shape")
+        self._water_draw(None)
+        return True
+
+    def _water_finish(self):
+        """Enter: the points become the water of the tool."""
+        n, m, tool, pts = self.node, self._m(), self._water_tool(), list(self.road_pts)
+        need = 2 if tool in ("river", "canal", "sea") else 3
+        if len(pts) < need:
+            self._water_say("click at least %d points, then press Enter." % need)
+            return False
+        a = m.authored_load(n.evalParm("authored"))
+        try:
+            if tool == "river":
+                wid = m.authored_river_add(a, pts, n.evalParm("ia_wt_width"))
+            elif tool == "canal":
+                wid = m.authored_canal_add(a, pts, n.evalParm("ia_wt_width"))
+            elif tool == "lake":
+                wid = m.authored_lake_add(a, pts)
+            elif tool == "sea":
+                beach, side = n.evalParm("ia_shore_beach"), n.parm("ia_shore_side").evalAsString()
+                wid = m.authored_shore_add(a, pts, water=side, beach=beach) if beach > 0 else m.authored_sea_add(a, pts, side)
+            else:  # an island: in the water under its first point
+                x, z = np.array([pts[0][0]]), np.array([pts[0][1]])
+                at = [r["id"] for r in a["site"]["lakes"] if m._pip(x, z, r["pts"])[0]]
+                if not at:
+                    raise ValueError("An island has to lie inside a drawn water")
+                wid = m.authored_island_add(a, at[-1], pts)
+        except ValueError as e:  # the points stay, so the line can be mended
+            self._water_say("%s." % e)
+            return False
+        self._road_clear()
+        self.shud_msg = ""
+        with hou.undos.group("Metropolaris Water"):
+            self._write(a, "Water")
+            n.parm("ia_wt_sel").set(wid)
+            n.parm("ia_wt_tool").set("select")
+        self._water_draw(None)
+        return True
+
+    def _water_key(self, key):
+        """Enter, Backspace, Esc while a line is drawn; Delete takes the selected water away."""
+        if self.road_pts:
+            if key in ("Enter", "Return"):
+                self._water_finish()
+            elif key in ("Backspace", "BackSpace"):
+                self.road_pts.pop()
+                self._water_draw(None)
+            elif key in ("Esc", "Escape"):
+                self._road_clear()
+                self._water_draw(None)
+            else:
+                return False
+            self._hud()
+            return True
+        if key in ("Esc", "Escape") and self.node.evalParm("ia_wt_sel"):
+            self.wt_line = self.wt_grab = None
+            self.node.parm("ia_wt_sel").set("")
+            self._water_draw(None)
+            self._hud()
+            return True
+        if key in ("Del", "Delete") and self._water_tool() == "select" and self.node.evalParm("ia_wt_sel"):
+            self._section_action("delete")
+            return True
+        return False
+
+    def _water_draw(self, q):
+        """The line being drawn or reshaped, its outline, points and flow arrows."""
+        m, tool = self._m(), self._water_tool()
+        polys, pts, r = [], [], None
+        if tool != "select":
+            line = list(self.road_pts) + ([(float(q[0]), float(q[1]))] if q is not None else [])
+            pts = list(self.road_pts)
+            if len(line) > 1:
+                r = {"line": line, "kind": {"island": "lake"}.get(tool, tool), "width": self.node.evalParm("ia_wt_width"),
+                     "side": self.node.parm("ia_shore_side").evalAsString()}
+        else:
+            r = self.wt_line or self._water_rec()
+            if r is not None:
+                line, grip = r["line"], self._water_grip(r)
+                pts = list(line) + ([grip] if grip else [])
+        if r is not None:
+            polys.append(line)
+            try:
+                ring = m.water_shape(dict(r))["pts"]
+                polys.append(list(ring) + [ring[0]])
+            except ValueError:
+                pass  # not water yet: the bare line shows
+            if r.get("kind") in ("river", "canal"):
+                polys += _flow_arrows(line, max(6.0, r["width"] * .3))
+        self.ghost.setParams({"color1": hou.Vector4(YELLOW), "line_width": 2.0})
+        self.ghost.setGeometry(outline_geo([p for p in polys if len(p) > 1], False))
+        self.ghost.show(bool(polys))
+        self.snapmark.setParams({"color1": hou.Vector4(YELLOW), "radius": 7.0})
+        self.snapmark.setGeometry(points_geo([(x, .9, z) for x, z in pts]))
+        self.snapmark.show(bool(pts))
+
     # ----- Building Stamp (1.17)
     def _stamp_spec(self, a):
         """What the next click places: dict(fam or model, w, d, h, size, label), or None (no model found)."""
@@ -2473,6 +2702,8 @@ class CityState(object):
                 self.scene_viewer.setPromptMessage("Metropolaris: road cancelled.")
                 self._hud()
                 return True
+        if self._mode() == "water" and self._water_key(key):
+            return True
         if self.picker is not None and key in ("Esc", "Escape"):
             self.picker = None
             self._hud()

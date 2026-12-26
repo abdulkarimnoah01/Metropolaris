@@ -62,6 +62,10 @@ Use **launchers/Open Signals Demo.cmd** or open [Signals v002](h22/Traffic_Crowd
 
 [Traffic → Signals & Street Names](docs/REFERENCE.md#signals-and-street-names) controls the light output and name seed. The Plan tab now groups Blueprint, Ground & Water and Street Defaults & Paving. Use **F6 → E** to draw roads.
 
+## Water in 1.64 (in development)
+
+Draw rivers, canals, lakes, seas and islands in the 3D view and give them photoreal water, still or as a seamless loop. Open **Water** on the section bar. [How it works](docs/REFERENCE.md#water-in-164).
+
 ## Roads tool in 1.63 (in development)
 
 Open [the Roads tool demo](h22/Streets/metropolaris_road_tool_v001.hip) in **Houdini 22** with City 1.63. Select `/stage/Roads`, press **Enter** in Solaris, then **F6**.

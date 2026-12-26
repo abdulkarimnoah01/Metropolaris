@@ -129,6 +129,9 @@ def hud_icon(name, color="#ffd585"):
         line(7,22,7,4,16,4,16,7)
         line(12,11,16,7,20,11,12,11)
         line(16,13,16,15)
+    elif name == "water":  # 1.64: three waves
+        for y in (7, 12, 17):
+            line(2,y+1,5,y-1,8,y+1,11,y+1,14,y-1,17,y+1,20,y+1,22,y)
     elif name == "skyline":
         for x,y in ((2,15),(6,7),(10,2),(14,10),(18,5),(22,14)):
             line(x,22,x,y)

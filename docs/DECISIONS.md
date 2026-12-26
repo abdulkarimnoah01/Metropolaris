@@ -347,3 +347,8 @@
 - Houdini's viewport ignores posted Qt mouse events. Test the tool with real input.
 - Road edits reuse paving cells, street dressing and lots of untouched tiles. `validate_incremental.py` compares a warm edit with a cold build byte for byte.
 - Test corner pieces on the pavement before the cell cut, and measure the straight edge of a corner past bends under 3 cm. `simplify` keeps or drops a 1 cm bend depending on where the ring starts, so the same corner differed between a cell and the whole plan. `validate_paving_cells.py` compares both.
+- 1.64 water keeps one ring per body: an island is joined to the shore by a 0.5 m slit, so the city's planning code needs no holes. `water_loops` closes the slit again for the mesh and the shore distance.
+- The `water` node comes after `shot_gsplats` and reads only `wt_` parameters and the drawn lines, so a look or motion edit cooks nothing upstream. `cook` skips `wt_`, and the tool's own `ia_wt_` settings are in UI_ONLY.
+- Water motion is a saw of time samples per loop: the shader sees small numbers however long the shot is, and every wave turns a whole number of times, so the loop has no seam.
+- Real water returns 2 to 5 % of the light. Body colours above about 0.06 look like paint in daylight.
+- `hou.hipFile.load` can drop an HDA that was installed before it when the scene folder holds an older set. Install the asset again after the load.

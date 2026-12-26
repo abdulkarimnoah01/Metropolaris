@@ -8,7 +8,7 @@ import numpy as np
 from pxr import Usd, UsdGeom, UsdShade, Gf, Sdf
 
 root = Path(__file__).resolve().parents[1]
-version = os.getenv("METROPOLARIS_CITY_VERSION", "1.63")
+version = os.getenv("METROPOLARIS_CITY_VERSION", "1.64")
 hou.hda.installFile((root/"otls"/f"metropolaris_city_{version}.hda").as_posix(),
                     change_oplibraries_file=False, force_use_assets=True)
 city = hou.node("/stage").createNode("metropolaris::city::"+version)

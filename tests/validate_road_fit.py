@@ -1,4 +1,4 @@
-﻿"""1.56 road fit: lots_off_roads trims or drops lots a ground road runs into, and kit_file finds a flat Manhattan kit.
+"""1.56 road fit: lots_off_roads trims or drops lots a ground road runs into, and kit_file finds a flat Manhattan kit.
 Run with hython; it needs no scene and no KitBash files."""
 import os
 import tempfile
@@ -7,7 +7,7 @@ from pathlib import Path
 import hou
 
 root = Path(__file__).resolve().parents[1]
-version = os.getenv("METROPOLARIS_CITY_VERSION", "1.63")
+version = os.getenv("METROPOLARIS_CITY_VERSION", "1.64")
 otls = Path(os.getenv("METROPOLARIS_OTLS_DIR", root / "otls"))
 hou.hda.installFile(str(otls / f"metropolaris_city_{version}.hda"), change_oplibraries_file=False, force_use_assets=True)
 m = hou.node("/stage").createNode("metropolaris::city::" + version).hdaModule()
