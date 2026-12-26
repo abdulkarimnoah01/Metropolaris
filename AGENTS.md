@@ -19,8 +19,8 @@ Read [docs/STATUS.md](docs/STATUS.md) first (versions, who works where, open ite
 7. **Nothing private goes public:** no licensed models, workstation paths, caches, local settings or private scenes.
 
 ## Where to work
-- This public checkout (repo `abdulkarimnoah01/Metropolaris_Cities`, branch `main`; the archived `metropolaris-city` repo
-  is its predecessor and the owner's local folder keeps that name) is the only code trunk: `src/`, `otls/`, `tests/`,
+- This public checkout (repo `abdulkarimnoah01/Metropolaris`, branch `main`; the owner's local folder is still named
+  `metropolaris-city`) is the only code trunk: `src/`, `otls/`, `tests/`,
   `tools/`, product docs and public demos change here and nowhere else.
 - Demo scenes live in `h22/<Topic>/` (case studies such as `h22/Manhattan/` one level deeper, one folder per scene group).
   Save a new scene in the folder of its topic and list it in `h22/README.md`; `tests/validate_demo_layout.py` checks both.

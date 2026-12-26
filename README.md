@@ -7,18 +7,21 @@
 
 [Development handoff and two-PC setup](docs/HANDOFF.md) · [Manhattan Live 1.43 archive](docs/handoff/Manhattan_Live_143.md)
 
-[Manhattan Live v012 for Houdini 22](h22/Manhattan/Aerial/README.md) opens the Midtown Aerial layout in daylight with Fast Preview in City 1.60. It keeps the local library control for the Manhattan, Tokyo and London kits.
-
-In **Lookdev** or **F6 → L**, switch **Sun / Dome**, **Street Lights & Signals** and **Windows & Signs** independently.
-[Render & Sample](docs/REFERENCE.md#render--sample-in-city-160) controls the camera, resolution, Karma sampling and EXR passes.
-
 Procedural cities for Houdini Solaris. Two digital assets, one USD city: streets, districts, parcels, buildings, street
 life, lighting and atmosphere, planned on a map or drawn in the viewport, from a street grid or from real OpenStreetMap data.
 
-![Midtown Manhattan from the air, the Empire State Building in the centre](docs/images/manhattan_hero.webp)
+![Midtown Manhattan from the air in low sun, the Empire State Building in the centre](docs/images/manhattan_live_v017.webp)
 
-*Lower and mid Manhattan, 21,263 buildings, rendered in Karma from one Solaris scene.*
-*Buildings: the KitBash3D Manhattan kit (not included). The streets, parks, districts and the 36 extra buildings are generated.*
+*Manhattan Live v017: 23,143 buildings on the OpenStreetMap plan, rendered in Karma XPU from one Solaris scene.*
+*Building models: KitBash3D Manhattan, Neo Tokyo, London and Every City (not included). The plan, streets, districts, traffic and water are generated.*
+
+## Manhattan Live v017
+
+[Open the scene](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) in Houdini 22 with City 1.64 and look through `/cameras/camera3`.
+Without the kits it draws the same city as massing blocks, with the same light, haze and water. Set **KitBash Root** to
+your own licensed kits and every lot takes the model of the picture. [Setup, cameras and controls](h22/Manhattan/Midtown/README.md)
+
+City 1.64 is a development build. The last released version is 1.62.
 
 ## What's new in 1.62 for Houdini 22
 
@@ -165,10 +168,10 @@ The Battery to 120th Street, from OpenStreetMap, built with the city HDA and nat
 
 ## What is inside
 
-- **Metropolaris City** (`metropolaris::city::1.58`, Solaris LOP): a tiled USD city from a street pattern, drawn curves, a
+- **Metropolaris City** (`metropolaris::city::1.64`, Solaris LOP): a tiled USD city from a street pattern, drawn curves, a
   GeoJSON file or a Blueprint. Terrain, zoning, parcels, buildings, street dressing, utilities, lookdev, atmosphere, camera
   culling and level of detail, versioned publishes.
-- **Metropolaris Building** (`metropolaris::building::1.58`, SOP): a detailed building from native SOP nodes and one VEX
+- **Metropolaris Building** (`metropolaris::building::1.64`, SOP): a detailed building from native SOP nodes and one VEX
   wrangle, exported as a USD model for the city's Asset Library.
 
 Highlights of version 1.50
@@ -231,8 +234,8 @@ Requires Houdini 22. Tested with Houdini 22.0.368. The installer and updater tar
 **From a clone** (the Update button then pulls with git):
 
 ```powershell
-git clone https://github.com/abdulkarimnoah01/Metropolaris_Cities.git
-cd Metropolaris_Cities
+git clone https://github.com/abdulkarimnoah01/Metropolaris.git
+cd Metropolaris
 $p = "$env:USERPROFILE\Documents\houdini22.0\packages"; New-Item -Force -ItemType Directory $p | Out-Null
 '{"hpath": "' + ((Get-Location).Path -replace '\\','/') + '"}' | Set-Content "$p\metropolaris.json"
 ```
@@ -250,6 +253,7 @@ Open any scene in [`h22/`](h22) (Houdini 22). Select `/stage/Metropolaris` and o
 
 | Scene | What it shows |
 |---|---|
+| [`metropolaris_manhattan_live_v017.hip`](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) | Midtown from the air in low sun, with the 1.64 water |
 | [`metropolaris_manhattan_live_v004.hip`](h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip) | Midtown street benchmark with moving traffic, crowds and paving |
 | [`metropolaris_manhattan.hip`](h22/Manhattan/Overview/metropolaris_manhattan.hip) | lower and mid Manhattan, 21,263 buildings |
 | [`metropolaris_variation.hip`](h22/Plan/metropolaris_variation.hip) | Density above 1, random skyscraper heights, turned blocks, varied trees, ads at 0.6, dusk |
@@ -261,7 +265,7 @@ The scenes are listed in [h22/README.md](h22/README.md).
 ## Repository layout
 
 ```
-otls/            Houdini 22 City and Building HDAs, every released version (released files never change)
+otls/            Houdini 22 City and Building HDAs, every released version (released files never change) and the builds in development
 h22/             Houdini 22 demo scenes in topic folders (Manhattan, Plan, Streets, ...); they find the HDAs through the package
 launchers/       double-click launchers that open a demo with this folder on HOUDINI_PATH
 src/             the generator, the panels, the viewport state and the updater (embedded in the HDA when built)

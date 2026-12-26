@@ -25,6 +25,7 @@ that its `$HIP/../` paths reach the repository root. To move a scene to another 
 
 | Scene | What it shows |
 |---|---|
+| [Midtown/metropolaris_manhattan_live_v017.hip](Manhattan/Midtown/metropolaris_manhattan_live_v017.hip), [notes](Manhattan/Midtown/README.md) | **Start here.** Midtown from the air in low sun, City 1.64 with the Water section. |
 | [Live/metropolaris_manhattan_live_v004.hip](Manhattan/Live/metropolaris_manhattan_live_v004.hip) | Midtown benchmark with traffic, crowds and paving. [Start at frame 97](../docs/MANHATTAN.md). |
 | `Live/metropolaris_manhattan_live_v002.hip`, `Live/metropolaris_manhattan_live_v003.hip` | earlier versions of the Midtown street benchmark |
 | [Aerial/metropolaris_manhattan_live_v012.hip](Manhattan/Aerial/metropolaris_manhattan_live_v012.hip) | Start here for daylight with the 27 mm Midtown camera, refreshed Lookdev controls and Fast Preview. |

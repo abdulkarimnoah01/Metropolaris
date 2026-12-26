@@ -1,10 +1,11 @@
 # Manhattan case study
 
-Three groups of scenes built on the same Midtown and lower Manhattan plan. The kit buildings (KitBash3D Manhattan) are not
+Four groups of scenes built on the same Midtown and lower Manhattan plan. The kit buildings (KitBash3D Manhattan) are not
 included; without them the scenes use the 36 generated buildings of `buildings/manhattan` or layout proxies.
 
 | Folder | Start with | For |
 |---|---|---|
+| [Midtown](Midtown/README.md) | `metropolaris_manhattan_live_v017.hip` | the current scene: Midtown from the air in low sun, City 1.64 with water |
 | [Live](Live) | `metropolaris_manhattan_live_v004.hip` | the street benchmark: moving traffic, crowds and paving. Start at frame 97. v002 and v003 are earlier versions |
 | [Aerial](Aerial/README.md) | `metropolaris_manhattan_live_v012.hip` | Daylight in City 1.60 with Fast Preview and the updated Lookdev controls. v009 keeps dusk. v008 retains full lighting and crowds. v007 keeps daylight. |
 | [Overview](Overview) | `metropolaris_manhattan.hip` | lower and mid Manhattan, 21,263 buildings |

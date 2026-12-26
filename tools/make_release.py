@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-UPDATE_SOURCE = "https://github.com/abdulkarimnoah01/Metropolaris_Cities/releases/latest/download/"  # 1.59: the successor repository
+UPDATE_SOURCE = "https://github.com/abdulkarimnoah01/Metropolaris/releases/latest/download/"  # 1.64: the one repository
 # builds: Houdini version (major.minor, or major) -> payload folder whose otls/ holds that build ("" = the top level).
 # 1.51 and later: Houdini 22 only (otls/, built and tested with 22.0.368). The published 20.5 builds stay in h20.5/otls
 # for older scenes, but the installer and updater no longer offer them (releases up to 1.50 keep their own manifests).
