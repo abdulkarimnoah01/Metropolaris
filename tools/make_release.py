@@ -51,6 +51,14 @@ def payload_files():
 
 
 def notes():
+    if version() == "1.65":
+        return ["First release in the Metropolaris repository. It holds the work of 1.63, 1.64 and 1.65 for Houdini 22 (tested with 22.0.368).",
+                "Water: draw rivers, canals, lakes, seas and islands in the 3D view, with photoreal Karma water, still or as a seamless loop.",
+                "Roads: one 3D tool for roads, bridges, interchanges and railways, with length, height and grade at the cursor. An edit rebuilds only the tiles it touches.",
+                "Drawing a road no longer moves automatic districts or the skyline, or cuts the parcels along the street it joins anew.",
+                "Includes the Manhattan Live v017 scene. Licensed kits are excluded: without your own kits the scene opens as massing blocks.",
+                "Saved scenes keep their City version. Moving a scene with drawn roads to 1.65 can change its districts and building heights: try it on a copy.",
+                "City 1.62 and older cannot update themselves to this release: download the zip and run Install Metropolaris.cmd."]
     if version() == "1.62":
         return ["City and Building 1.62 for Houdini 22 include Night Mode, editable masks, occupancy schedules and live window painting.",
                 "Lookdev > Night Mode > Pull Assets analyzes deployed buildings and creates separate emission maps without editing source textures.",

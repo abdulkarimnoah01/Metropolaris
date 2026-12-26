@@ -1,3 +1,21 @@
+# Metropolaris 1.65 · Houdini 22 · 26 December 2026
+
+## Water, one Roads tool and steady districts
+
+Use City 1.65. It holds the work of 1.63, 1.64 and 1.65; none of these was released before.
+
+- **Roads** (1.63): roads, bridges, interchanges and railways are one tool in the 3D view, in `src/roadways.py` and
+  `src/roadway_hud.py`. An edit rebuilds only the tiles it touches. [Guide](REFERENCE.md#roads-bridges-and-railways-in-163)
+- **Water** (1.64): drawn water bodies and their Karma material, in `src/water.py`. [Guide](REFERENCE.md#water-in-164)
+- **Districts** (1.65): automatic zoning, the default skyline and the Advanced City Plan centres measure the plan
+  without its hand-drawn roads. Roads drawn from 1.65 on carry `names: 2` in the saved data, so a new junction does not
+  rename the blocks of the street it joins. Older roads keep the old naming, and with it their lot IDs.
+
+Moving a saved scene with drawn roads to 1.65 can change its districts and building heights. Test on a copy.
+Known limit: street dressing (lamps, trees, parked cars) can still shuffle along a street that a drawn one joins.
+Run `python tools/run_suites.py road_districts road_tool roadways water zoning incremental` for these features.
+Start with [Manhattan Live v017](../h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip). Licensed kits are not included.
+
 # Metropolaris 1.62 · Houdini 22 · 22 December 2026
 
 ## Pull Assets and experimental GSplats

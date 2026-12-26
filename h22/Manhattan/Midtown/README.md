@@ -2,7 +2,7 @@
 
 ![Camera 3 with the kits connected](../../../docs/images/manhattan_live_v017.webp)
 
-Open [v017](metropolaris_manhattan_live_v017.hip) in Houdini 22.0.368 with City 1.64 (a development build, in `otls/`).
+Open [v017](metropolaris_manhattan_live_v017.hip) in Houdini 22.0.368 with City 1.64 (in `otls/`).
 Keep it in this folder: it reads the [street plan](../../../fixtures/manhattan.geojson) by a relative path. The first cook
 takes about a minute.
 

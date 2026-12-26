@@ -166,7 +166,11 @@ Set **KitBash Root** to your own licensed kits and every lot takes the model of 
 
 Requires Houdini 22. Tested with Houdini 22.0.368.
 
-**From a clone** (new cities use City 1.65; the pictures show 1.64, which looks the same):
+**From a release:** unpack `Metropolaris-1.65.zip` from the [Releases page](https://github.com/abdulkarimnoah01/Metropolaris/releases/latest)
+and run *Install Metropolaris.cmd*. It writes the package file for you and adds a **Metropolaris** menu. City 1.62 and older
+cannot update themselves to it, so install the zip by hand once.
+
+**From a clone:**
 
 ```powershell
 git clone https://github.com/abdulkarimnoah01/Metropolaris.git
@@ -179,8 +183,7 @@ This puts the repository on Houdini's path, so `otls/` loads. The Update button 
 
 Restart Houdini, open a Solaris network, press **Tab** and type *Metropolaris*.
 
-City 1.63 to 1.65 are development builds, and there is no packaged download yet. Install from a clone. Saved scenes keep the
-version they were made with; `otls/` holds the released versions up to 1.62.
+New cities use City 1.65; the pictures show 1.64, which looks the same. Saved scenes keep the version they were made with.
 
 ## Demo scenes
 
