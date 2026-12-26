@@ -9347,20 +9347,18 @@ def _lot_index(root, lots, skip, lines=(), site=None, water=()):
                       serial=(old["serial"] + 1) if old else 1, roads=roads, connectable=connectable, proposal_roads=proposal_roads, site=site)
 
 
-def urban_districts(feats, P):
-    """Place the skyline on the imported street network. Use the same centers for land use."""
+def urban_districts(feats, P, plan=None):
+    """Place the skyline on the imported street network. Use the same centers for land use.
+    `plan`: the features whose junctions place the centers, when `feats` holds hand-drawn roads too (1.65)."""
     major = {"trunk", "primary", "secondary", "tertiary"}
     junctions, arterial = {}, {}
-    for f in feats:
-        if f["kind"] != "road" or f.get("elevated"):
-            continue
-        pts = [(x, z) for x, _, z in f["pts"]]
-        if len(pts) < 2:
-            continue
-        main = f["props"].get("highway") in major
+    streets = lambda fs: [([(x, z) for x, _, z in f["pts"]], f["props"].get("highway") in major) for f in fs
+                          if f["kind"] == "road" and not f.get("elevated") and len(f["pts"]) > 1]
+    for pts, main in streets(feats if plan is None else plan):
         for pt in (pts[0], pts[-1]):
             count, weight = junctions.get(pt, (0, 0))
             junctions[pt] = (count + 1, weight + int(main))
+    for pts, main in streets(feats):
         if main:
             for a, b in zip(pts, pts[1:]):
                 for i in range(math.floor((min(a[0], b[0])-55)/120), math.floor((max(a[0], b[0])+55)/120)+1):
@@ -9454,6 +9452,8 @@ def build(stage, feats, P):
     skip = set(P["suppress_ids"].split()) | (set(A["demolished"]) - set(AL)) | set(A["roads_removed"])
     # 1.15 Road Draw; a road of a pending proposal is "proposal:" (built, but its id is not the artist's yet)
     converted = {r["rw"]["replace"] for r in A["roads"] if r.get("rw") and r["rw"].get("replace")}
+    reshaped = [dict(f, elevated=bool(_num(f["props"].get("level"))) or max((y or 0.0) for _, y, _ in f["pts"]) > .5)
+                for f in feats if f["id"] in converted | {r.get("replace") for r in A["roads"]}]  # 1.65: the plan's streets as they were, for the zoning's extent
     feats = [f for f in feats if f["id"] not in converted] + [dict(id=r["id"], rw=r.get("rw"), kind="rail" if r.get("kind") == "rail" else "road", props=_road_feat_props({"class": r["cls"]}, r),
                                 src=("authored:" if r["id"] in drawn else "proposal:") + r["id"],
                                 pts=[(x, r["ys"][i] if r.get("ys") else None, z) for i, (x, z) in enumerate(r["pts"])])
@@ -9478,9 +9478,12 @@ def build(stage, feats, P):
     for f in F:  # widths first: a drawn road's end joins the road whose asphalt it touches (1.22)
         if f["kind"] in ("road", "rail", "walkway") and len(f["pts"]) > 1:
             f["width"], f["wsrc"] = _road_width(f, P["road_width"])
+    plan_ground = []  # 1.65: the plan's streets before drawn ones join them
     if any(not r.get("rw") for r in A["roads"]) or pedge:  # drawn roads join the ground streets: a shared vertex (a junction) wherever they cross or end on one
         ground = [f for f in F if f["kind"] == "road" and not f.get("rw") and len(f["pts"]) > 1 and max(q[1] for q in f["pts"]) <= .5]
         mine = {i for i, f in enumerate(ground) if str(f.get("src", "")).startswith(("authored:", "proposal:", "park:"))}
+        if not pedge:  # shortcut: beside a park's edge road the block at a new junction may still be zoned anew
+            plan_ground = [dict(f) for i, f in enumerate(ground) if i not in mine]
         join_road_ends(ground, mine)
         flat = _planarize([(f["id"], None, [(q[0], q[2]) for q in f["pts"]]) for f in ground], only=mine)
         for f, (_, _, pts2) in zip(ground, flat):
@@ -9544,7 +9547,7 @@ def build(stage, feats, P):
                 raise ValueError("Zone area %r: unknown zone %r (use %s)" % (f["id"], z, ", ".join(ZONES)))
             painted.append((z, f["ring"]))
     allpts = [p for f in lines + polys if not str(f.get("src", "")).startswith(("site:lake", "park:")) for p in f["pts"]]  # 1.22: a lake or park never moves the skyline
-    flots = fill_lots(A["site"], P) if P["fill_on"] else None  # 1.21 Blueprint: the boundary filled with buildings
+    flots = filled = fill_lots(A["site"], P) if P["fill_on"] else None  # 1.21 Blueprint: the boundary filled with buildings
     if flots is not None:  # 1.22: re-laid in rows along the ground roads (pending roads preview their re-lay)
         flots = relay_lots(flots, lines, A["site"], P, fronts=park_fronts(A["site"], P))
     xlots = []  # 1.34 a converted city: the boundary and Fill added to it make lots beside the frozen ones
@@ -9558,14 +9561,24 @@ def build(stage, feats, P):
     lo = [min(p[i] for p in allpts) for i in range(3)]
     hi = [max(p[i] for p in allpts) for i in range(3)]
     ctr = [(lo[i] + hi[i]) / 2 for i in range(3)]
+    # 1.65: the skyline and the zoning measure the plan without its hand-drawn roads, so drawing one moves no district.
+    # lo, hi and ctr hold them all (terrain, cameras, fog). Where drawn roads are the only plan, they count.
+    hand = {f["id"] for f in lines if str(f.get("src", "")).startswith(("authored:", "proposal:"))}
+    own = [f for f in lines + polys if f["id"] not in hand and not str(f.get("src", "")).startswith(("site:lake", "park:"))] + reshaped
+    planned = any(f["kind"] in ("road", "footprint", "boundary") for f in own)
+    zpts = [(p[0], p[2]) for f in own for p in f["pts"]] if hand and (planned or filled) else [(p[0], p[2]) for p in allpts]
+    if hand and filled and not planned:
+        zpts += [q for l in filled for q in l["box"]]
+    zlo, zhi = [min(q[i] for q in zpts) for i in (0, 1)], [max(q[i] for q in zpts) for i in (0, 1)]
+    zctr, radius = [(zlo[i] + zhi[i]) / 2 for i in (0, 1)], max(zhi[0] - zlo[0], zhi[1] - zlo[1]) / 2 or 1.0
 
     lap("plan")
     # skyline: height falls off around anchors
     minh = P["min_height"]
     anchors = [(f["pts"][0], _num(f["props"].get("height")) or P["max_height"], _num(f["props"].get("radius")) or P["skyline_radius"])
-               for f in F if f["kind"] == "anchor"] or [(ctr, P["max_height"], P["skyline_radius"])]
+               for f in F if f["kind"] == "anchor"] or [((zctr[0], 0.0, zctr[1]), P["max_height"], P["skyline_radius"])]
 
-    urban = urban_districts(lines, P) if P.get("adapt_report", {}).get("mode") == "advanced" else None
+    urban = urban_districts(lines, P, own if hand and planned else None) if P.get("adapt_report", {}).get("mode") == "advanced" else None
     if urban and not any(f["kind"] == "anchor" for f in F):
         anchors = urban[1]
     AN = np.array([(a[0], a[2], h - minh, r) for a, h, r in anchors], np.float64)  # 1.12: all anchors at once
@@ -9587,7 +9600,7 @@ def build(stage, feats, P):
     zoning =P["zone_mode"] != "off" and (P["infill"] or painted)
     zc = dict({z: d["color"] for z, d in ZONES.items()}, **P["zone_colors"])
     gx, gz = P["zone_cell"]
-    radius, zcache = max(hi[0] - lo[0], hi[2] - lo[2]) / 2 or 1.0, {}
+    zcache = {}
     if xids:  # the extent covers the new lots too (terrain, cameras, fog); the skyline and the zoning keep the frozen centre and radius
         xb = [q for l in lots if l["id"] in xids for q in l["box"]]
         if xb:
@@ -9612,7 +9625,7 @@ def build(stage, feats, P):
             z = "residential"
         if z is None:
             # halfway between circular and square distance: a square city keeps its corners urban
-            d = .5 * (math.hypot(cx - ctr[0], cz - ctr[2]) + max(abs(cx - ctr[0]), abs(cz - ctr[2]))) / radius
+            d = .5 * (math.hypot(cx - zctr[0], cz - zctr[1]) + max(abs(cx - zctr[0]), abs(cz - zctr[1]))) / radius
             d += (_vnoise(cx / 300, cz / 300, zs) - .5) * P["zone_noise"] * 1.2  # irregular rings
             core, far = P["core_size"], 1 - P["farm_ring"]
             if d < .95 and _rand(zs, "park" + rk) < P["park_amount"]:
@@ -9641,6 +9654,19 @@ def build(stage, feats, P):
                 for j in range(math.floor(min(q[1] for q in ring) / 200), math.floor(max(q[1] for q in ring) / 200) + 1):
                     bgrid.setdefault((i, j), []).append(bi)
 
+    # 1.65: a junction with a drawn street renames the block beside it and moves its centre: a block with the bounds and
+    # the area it has in the plan is zoned as the plan's
+    pblocks = _blocks([dict(f, pts=_densify3(f["pts"], 10.0)) for f in plan_ground] if hfun else plan_ground) if zoning and plan_ground else []
+    pbb = np.array([(min(q[0] for q in r), min(q[1] for q in r), max(q[0] for q in r), max(q[1] for q in r), a) for _, r, a in pblocks])
+
+    def plan_block(bi):
+        if pblocks:
+            d = np.abs(pbb - (bbb[bi] + (blocks[bi][2],))).max(1)
+            k = int(d.argmin())
+            if d[k] < .5:
+                return pblocks[k]
+        return blocks[bi]
+
     # the block of a lot centre: kept between cooks while the blocks are the same, so massing and street edits skip the polygon tests
     bfp = (len(blocks), hash(tuple(bbb)), round(sum(q[0] + 1.7 * q[1] for bl in blocks for q in bl[1]), 3))
     if _LOT_CACHE.get("bfp") != bfp:
@@ -9659,14 +9685,16 @@ def build(stage, feats, P):
         if bi is None:
             return zone_cell(math.floor(c[0] / gx), math.floor(c[1] / gz))
         if bi not in bzone:
-            ring = blocks[bi][1]
-            bzone[bi] = zone_point(sum(q[0] for q in ring) / len(ring), sum(q[1] for q in ring) / len(ring), blocks[bi][0])
+            bid, ring, _ = plan_block(bi)
+            bzone[bi] = zone_point(sum(q[0] for q in ring) / len(ring), sum(q[1] for q in ring) / len(ring), bid)
         return bzone[bi]
 
     # blocks drive zoning when the streets close into blocks around (nearly) every lot; an open legacy grid uses cells
     lap("lots+blocks")
     inside = sum(1 for l in zlots if block_of(l["c"]) is not None) if blocks else 0
-    by_block = bool(blocks) and (inside >= .9 * len(zlots) if zlots else True)
+    away = hand - {r["id"] for r in A["roads"] if r.get("replace")} if planned else ()  # 1.65: lots along a drawn street out of the city have no say
+    counted = len(zlots) - sum(1 for l in zlots if l.get("road") in away and block_of(l["c"]) is None)
+    by_block = bool(blocks) and (inside >= .9 * counted if zlots else True)
     cutst = [r for r in A["site"].get("cuts", ()) if r.get("streets")]
     if cutst:  # 1.34 Cut with Also Cut Streets: the streets inside go, clipped last so the lots and the zoning outside the cut stay put
         for g in lines:
@@ -9699,7 +9727,7 @@ def build(stage, feats, P):
     # 1.63: roads are not in the key. They reach a lot through its placement and zone, which its token holds.
     background = authored_dump(dict(A, parcel_zones={}, zone_types={}, development={}, variations={}, roads=[]))
     base_key = (root, repr(sorted((k, v) for k, v in P.items() if k != "authored" and k not in LOOK_ONLY
-                                 and k not in OPTIMIZE_ONLY and not atmo_only(k))), background, repr((AN.tolist(), ctr[::2], radius)),
+                                 and k not in OPTIMIZE_ONLY and not atmo_only(k))), background, repr((AN.tolist(), zctr, radius)),
                 repr([f for f in F if f["kind"] not in ("road", "rail", "walkway")]))
     prior_mass = _LOT_CACHE.get("massing", {}) if _LOT_CACHE.get("plan_key") == base_key else {}
     next_mass, parcels, preview_rules = {}, {}, {}
@@ -10208,7 +10236,7 @@ def build(stage, feats, P):
         street = _LOT_CACHE["street"]
     else:
         plain = _plain_streets(lines)
-        plain_key = (street_opts, as_key(plain), ctr[::2], radius, by_block)  # the extent moves the zone rings
+        plain_key = (street_opts, as_key(plain), zctr, radius, by_block)  # the extent moves the zone rings
         if _LOT_CACHE.get("plain_key") != plain_key:  # 1.63: an overlay road leaves the dressing of the streets as it is
             if _LOT_CACHE.get("span_opts") != street_opts:
                 _LOT_CACHE.update(span_opts=street_opts, spans={})

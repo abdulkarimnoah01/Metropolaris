@@ -2,6 +2,10 @@
 
 What each release added. The current release is 1.62. Releases are tagged `v<version>`.
 
+**Version 1.65** (in development, Houdini 22) keeps the districts and the skyline in place when you draw a road. Automatic zoning, the default skyline and the centres of Advanced City Plan now measure the plan without its hand-drawn roads. Before, a highway drawn out of a 1050 x 900 m grid city gave 201 of 425 unmoved lots another district and raised the skyscraper lots from 14 to 65. A plan street that you reshape counts where the plan has it. A city made only of drawn streets is zoned as before. Cameras and fog still cover every road.
+
+Scenes keep the City version they were saved with, so they look the same. A scene with drawn roads that you move to 1.65 can change: automatic districts and building heights settle around the plan's own centre. Of 10 demo scenes with drawn roads that were compared, 7 changed: districts and heights in Roads, Road Tool v001 and Blueprint Expanded, heights only in Blueprint, Waterfront, AOV and Publish. Compared scenes without drawn roads are identical.
+
 **Version 1.64** (in development, Houdini 22) adds a [Water section](REFERENCE.md#water-in-164). Rivers, canals, lakes, seas and islands are drawn and reshaped in the 3D view, and every water surface gets a photoreal Karma material: waves, reflections, depth colour, foam along the shore and a current, still or as a seamless loop. Six presets, a look of its own for any water, and an Open Water option for harbours and islands. Editing the look or the motion does not build the city again.
 
 A Deploy row with `"weight": 0` now rests: the model stays in the list and is not placed.

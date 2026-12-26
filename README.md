@@ -86,9 +86,6 @@ You need Houdini 22 and the [install](#install) below. No kits and no downloads.
 7. **Render.** Set the viewport to Karma, or open **Render & Sample** for camera, size, samples and AOVs. The city brings the
    cameras `Skyline`, `Street` and `Plan`.
 
-A road drawn beyond the edge of an automatically zoned city moves the city's centre, so districts can shift. Draw the main
-roads before you fine-tune the districts.
-
 ## The tools
 
 Every picture is the real tool in the Solaris viewport.

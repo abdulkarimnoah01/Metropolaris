@@ -11,7 +11,7 @@ import numpy as np
 from pxr import Usd, UsdGeom, UsdShade
 
 root = Path(__file__).resolve().parents[1]
-version = os.getenv("METROPOLARIS_CITY_VERSION", "1.64")
+version = os.getenv("METROPOLARIS_CITY_VERSION", "1.65")
 otls = Path(os.getenv("METROPOLARIS_OTLS_DIR", root / "otls"))
 hou.hda.installFile(str(otls / f"metropolaris_city_{version}.hda"), change_oplibraries_file=False, force_use_assets=True)
 tmp = tempfile.mkdtemp(prefix="metropolaris_water_")
