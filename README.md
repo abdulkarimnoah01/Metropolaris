@@ -5,233 +5,172 @@
 
 # Metropolaris
 
-[Development handoff and two-PC setup](docs/HANDOFF.md) · [Manhattan Live 1.43 archive](docs/handoff/Manhattan_Live_143.md)
-
-Procedural cities for Houdini Solaris. Two digital assets, one USD city: streets, districts, parcels, buildings, street
-life, lighting and atmosphere, planned on a map or drawn in the viewport, from a street grid or from real OpenStreetMap data.
+**One Solaris node that builds, dresses, animates and lights a whole city.** Start from a street grid, your own curves or
+a real map, then draw roads, districts and water straight in the viewport. The result is a USD city for Karma.
 
 ![Midtown Manhattan from the air in low sun, the Empire State Building in the centre](docs/images/manhattan_live_v017.webp)
 
 *Manhattan Live v017: 23,143 buildings on the OpenStreetMap plan, rendered in Karma XPU from one Solaris scene.*
 *Building models: KitBash3D Manhattan, Neo Tokyo, London and Every City (not included). The plan, streets, districts, traffic and water are generated.*
 
+[What it does](#what-it-does) · [The screen](#the-screen) · [Your first city](#your-first-city) · [The tools](#the-tools) ·
+[I want to...](#i-want-to) · [Manhattan Live](#manhattan-live-v017) · [Install](#install) · [Demo scenes](#demo-scenes) · [All docs](#documentation)
+
+## What it does
+
+The same city from the same camera, in three stages. It uses only the generated buildings in this repository.
+
+| 1. Plan | 2. Deploy | 3. Render |
+|---|---|---|
+| ![Coloured district blocks in the viewport](docs/images/ui/city_1_plan.webp) | ![The same blocks replaced by building models](docs/images/ui/city_2_deploy.webp) | ![The same city rendered in Karma with facades, sun and water](docs/images/ui/city_3_render.webp) |
+| Streets, lots and districts. Each colour is a district. | Your building models take the lots that suit them. The viewport shows light proxies. | Full models, materials, sun, street lamps, traffic and water in Karma. |
+
+```mermaid
+flowchart LR
+    subgraph IN["What you give it"]
+        A["Street grid<br/>(built in)"]
+        B["OpenStreetMap area<br/>or GeoJSON"]
+        C["Your curves<br/>or a Blueprint"]
+        D["Your USD models<br/>(Asset Library)"]
+    end
+    subgraph NODE["Metropolaris City node"]
+        E["Plan<br/>streets, lots, districts"] --> F["Shape<br/>roads, zoning, water, parks"]
+        F --> G["Deploy<br/>models on the lots"]
+        G --> H["Life<br/>traffic, crowds, dressing"]
+        H --> I["Look<br/>sun, lamps, night, haze"]
+    end
+    A --> E
+    B --> E
+    C --> E
+    D --> G
+    I --> J["Karma render<br/>with AOVs and Cryptomatte"]
+    I --> K["Published USD city<br/>one payload per tile"]
+```
+
+You can go back to any stage at any time. Edits made by hand are stored in the node and stay when the city is built again.
+
+A second node, **Metropolaris Building**, makes detailed buildings and exports them as USD models for the Asset Library.
+
+## The screen
+
+Select the node, put the pointer over the viewport and press **Enter**. This is the real interface, version 1.64.
+
+![Houdini with the Metropolaris tools in the viewport, the parameters on the right and one node in the network](docs/images/ui/overview.webp)
+
+| | | |
+|---|---|---|
+| **1** | Section bar | Eight sections, from Plan / Layout to Water. **F6** turns Edit Mode on, so the letter keys work. |
+| **2** | Tools | The tools of the open section, each with its key. |
+| **3** | Inspector | The settings of the tool, or of what you clicked. |
+| **4** | Districts | How many buildings each district has, and how many models are ready for it. |
+| **5** | Asset Library | Your USD buildings, trees, cars and props, by category. |
+| **6** | Deploy | Puts the library on the city. |
+| **7** | Parameters | The sections again, with every setting. |
+| **8** | The node | All of it is this one node in `/stage`. |
+
+## Your first city
+
+You need Houdini 22 and the [install](#install) below. No kits and no downloads.
+
+1. **Make the city.** In a Solaris network press **Tab**, type *Metropolaris* and place the node. You get a 1 km street grid
+   with about 500 buildings. Change **City Size**, **Street Pattern** and **Block Size** on the **Plan** tab.
+2. **Start the tools.** Put the pointer over the viewport and press **Enter**, then **F6**.
+3. **Draw a river.** Press **B**, choose **River**, click a few points and press **Enter**.
+4. **Bridge it.** Press **E** and choose **Highway**. Click the first point on a street, press **Page Up** to raise the next
+   points, cross the water, press **Page Down** to come back to the ground and press **Enter**. The panel shows the grade and
+   the clearance while you draw.
+5. **Bring in buildings.** In the Asset Library list choose **Commercial**, press **USD Files...** and pick
+   `mh_com_00.usd` to `mh_com_15.usd` in [`buildings/manhattan`](buildings/manhattan). Choose **Residential** and add
+   `mh_res_00.usd` to `mh_res_19.usd`. Press **Deploy**. Districts without models keep their coloured blocks.
+6. **Give it life and light.** Press **J** and choose **Standard** traffic. Press **L** and choose **Day**, **Dusk** or
+   **Night**. Press play.
+7. **Render.** Set the viewport to Karma, or open **Render & Sample** for camera, size, samples and AOVs. The city brings the
+   cameras `Skyline`, `Street` and `Plan`.
+
+A road drawn beyond the edge of an automatically zoned city moves the city's centre, so districts can shift. Draw the main
+roads before you fine-tune the districts.
+
+## The tools
+
+Every picture is the real tool in the Solaris viewport.
+
+### Plan / Layout
+
+| Zoning · `W` | Roads · `E` |
+|---|---|
+| ![Zoning tool: a top view of the lots with a palette of districts](docs/images/ui/zoning.webp) | ![Roads tool: a highway bridge following the mouse over a river](docs/images/ui/roads.webp) |
+| Paint districts on lots, blocks or your own outline. **Develop** sets occupancy, coverage and floors. [Guide](docs/REFERENCE.md#zoning-mode-in-150) | Draw roads, highways, ramps, bridges, interchanges and rail. The deck follows the mouse with length, grade and height. [Guide](docs/REFERENCE.md#roads-bridges-and-railways-in-163) |
+
+The other tools of this section are **Inspect** `Q`, **Buildings** `R`, **Place** `T`, **Demolish** `Y` and **Railways** `U`. [Guide](docs/REFERENCE.md#plan-155)
+
+### Water, Key Zones, Vegetation and Lookdev
+
+| Water · `B` | Key Zones · `K` |
+|---|---|
+| ![Water tool: a selected river with its width](docs/images/ui/water.webp) | ![Key Zones tool: an outlined area with its layers](docs/images/ui/key_zones.webp) |
+| Rivers, canals, lakes, seas and islands, still or as a seamless loop. [Guide](docs/REFERENCE.md#water-in-164) | Outline the place your camera sees and dress it in layers: furniture, signals, small details, decals. [Guide](docs/REFERENCE.md#key-zones-139) |
+
+| Vegetation · `G` | Lookdev · `L` |
+|---|---|
+| ![Vegetation tool: selected park areas, ready to scatter](docs/images/ui/vegetation.webp) | ![Lookdev panel: day and night looks, street lamps and traffic signals](docs/images/ui/lookdev.webp) |
+| Pick green areas or draw one, then scatter trees, shrubs and grass. [Guide](docs/REFERENCE.md#park-groups-templates-and-sections-138) | Day, dusk, night, haze and clay. One set of controls for every lamp and one for the signals. [Guide](docs/REFERENCE.md#street-and-traffic-lighting-159) |
+
+### Crowds, Traffic, Atmosphere and the Blueprint
+
+| Crowds · `C` | Blueprint window |
+|---|---|
+| ![Crowds panel: population, time of day and motion](docs/images/ui/crowds.webp) | ![Blueprint window: the city as a map with numbered planning steps](docs/images/ui/blueprint.webp) |
+| Fill the sidewalks, set the hour and choose how people walk. [Guide](docs/CROWDS.md) | The city as a map, with numbered steps from boundary to publish. Press **Open Blueprint** on the Plan tab. [Guide](docs/REFERENCE.md#blueprint) |
+
+**Traffic** `J` runs the cars, from off to full signals and queues ([guide](docs/REFERENCE.md#traffic)).
+**Atmosphere** `D` places smoke and steam; haze, fog and clouds are in the parameters ([guide](docs/REFERENCE.md#terrain-and-atmosphere)).
+
+### Asset Library and Deploy
+
+<img src="docs/images/ui/asset_library.webp" alt="The Asset Library above the node's parameters" width="620">
+
+- Files go into the category that is selected in the list. The category decides the district they are placed in.
+- **Match** keeps the lots and picks a model that fits each one. **Refill** cuts the street rows again to the widths of your models.
+- Models in **Other** or without a category are not placed on lots. [Guide](docs/REFERENCE.md#asset-library)
+
+## I want to...
+
+| I want to | Go to |
+|---|---|
+| use a real place | Plan tab, **Get Map From OpenStreetMap...**, choose an area and download it |
+| plan on a map, not in 3D | Plan tab, **Convert To Blueprint**, then **Open Blueprint** |
+| make the towers taller | **Arch / Density**: Max Height and Skyline Radius |
+| replace one building | drag a library model onto it in the viewport |
+| move or turn one building | `R`, click it and use the handle |
+| light windows at night | **Lookdev → Night Mode → Pull Assets** ([guide](docs/NIGHT_MODE.md)) |
+| make the viewport lighter | **Performance → Viewport Proxy**; Karma still renders the full models |
+| render less geometry | **Performance → Camera Optimisation** and **Level Of Detail** ([guide](docs/REFERENCE.md#performance-at-scale)) |
+| get building masks in comp | **Render & Sample → AOVs → Named Cryptomattes** ([guide](docs/REFERENCE.md#render--sample-in-city-160)) |
+| hand the city to someone else | **Publish → Publish USD** writes one root file and a payload per tile |
+
+**Keys** (after **Enter** and **F6** in the viewport)
+
+| `Q` | `W` | `E` | `R` | `T` | `Y` | `U` | `K` | `G` | `D` | `J` | `C` | `L` | `B` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inspect | Zoning | Roads | Buildings | Place | Demolish | Rail | Key Zones | Vegetation | Atmosphere | Traffic | Crowds | Lookdev | Water |
+
+**Enter** finishes what you draw, **Backspace** takes the last point back, **Esc** cancels, **Ctrl+Z** undoes. **Shift+F9** shows or hides the interface.
+
 ## Manhattan Live v017
 
-[Open the scene](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) in Houdini 22 with City 1.64 and look through `/cameras/camera3`.
-Without the kits it draws the same city as massing blocks, with the same light, haze and water. Set **KitBash Root** to
-your own licensed kits and every lot takes the model of the picture. [Setup, cameras and controls](h22/Manhattan/Midtown/README.md)
+[Open the scene](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) with City 1.64 and look through `/cameras/camera3`.
+Without the kits it draws the same city as massing blocks, with the same light, haze and water:
 
-City 1.64 is a development build. The last released version is 1.62.
+![The same Midtown view without the kits: massing blocks in low sun](docs/images/manhattan_live_v017_massing.webp)
 
-## What's new in 1.62 for Houdini 22
-
-With buildings deployed, choose **Lookdev → Night Mode → Pull Assets**. The node analyzes the buildings
-in the shot and creates separate emission textures. Adjust the hour or paint individual windows in **F6 → L**.
-See the [Night Mode and GSplat guide](docs/NIGHT_MODE.md) for shot coverage, local caches and camera setup.
-
-**GSplat Generator** offers an experimental Hybrid mode for background buildings in Karma XPU. Mesh remains
-the default. Three matched close-up tests gave a median of 33.85 seconds for Hybrid and 32.57 seconds for Mesh.
-Older demos keep their saved versions. Upgrade a copy to City 1.62 before trying the new tools.
-
-## Night Mode foundations in 1.61
-
-[Light windows at night](docs/NIGHT_MODE.md) with City 1.61. In **Lookdev**, choose **Night**, enable **Night Mode**
-and set a shot radius. Analyze the facades, correct masks and paint exceptions in **F6 → L**.
-The layer starts off. Older demos keep their original HDA version. Use a copy with City 1.61 for the new controls.
-
-## 1.60 demos
-
-Open [Manhattan Aerial v012](h22/Manhattan/Aerial/metropolaris_manhattan_live_v012.hip) for the 27 mm daylight shot.
-Use Default + Proxy for layout. Set KitBash Root to your licensed galleries before switching to Default + Render.
-Fast Preview limits direct lamps and signal spill in Karma too. Turn it off for full lighting.
-
-[Render v001](h22/Look_Publish/metropolaris_render_v001.hip) demonstrates camera and sampling controls,
-building IDs, Cryptomatte and four light groups. [Lighting v002](h22/Look_Publish/metropolaris_lighting_v002.hip)
-demonstrates the lighting controls without external kits.
-
-## What's new in 1.59 for Houdini 22
-
-Every street lamp now lights the street in Karma CPU and XPU, through one light inside each lamp model, so a Manhattan-size city stays light. [Lookdev → Lighting](docs/REFERENCE.md#street-and-traffic-lighting-159) holds one city-wide set for the lamps (intensity, exposure, colour and temperature, spread, softness, bulb glow, when they are lit) and one for the signals (lens emission, light spill, red, amber and green gains, spill exposure, spread and softness). A lighting edit never rebuilds the city.
-
-The same controls are in the viewport: Interactive Mode, **F6 → L** opens the **Lookdev** HUD with the Light menu on its bar. **Viewport Lights** previews the nearest lamps as real lights in the GL / VK viewport; turn it off before rendering.
-
-Use **launchers/Open Lighting Demo.cmd** or open [Lighting v001](h22/Look_Publish/metropolaris_lighting_v001.hip) with City 1.59 loaded and render the Street camera.
-
-## What's new in 1.58 for Houdini 22
-
-In **Standard**, the same clock controls drivers, pedestrian crossing checks and red, amber and green lenses. Active signals emit light in Karma. Limit direct lights for wide shots and switch to Proxy for a lighter viewport. The ZIP includes the signal model, materials and all 16 runtime textures.
-
-Use **launchers/Open Signals Demo.cmd** or open [Signals v002](h22/Traffic_Crowds/metropolaris_signals_v002.hip) with City 1.58 loaded. Display **Review_Cameras** and pick **/World/Cameras/Sign**. Compare frames **1**, **73** and **121**. Use **Head** for the lens detail.
-
-[Traffic → Signals & Street Names](docs/REFERENCE.md#signals-and-street-names) controls the light output and name seed. The Plan tab now groups Blueprint, Ground & Water and Street Defaults & Paving. Use **F6 → E** to draw roads.
-
-## Water in 1.64 (in development)
-
-Draw rivers, canals, lakes, seas and islands in the 3D view and give them photoreal water, still or as a seamless loop. Open **Water** on the section bar. [How it works](docs/REFERENCE.md#water-in-164).
-
-## Roads tool in 1.63 (in development)
-
-Open [the Roads tool demo](h22/Streets/metropolaris_road_tool_v001.hip) in **Houdini 22** with City 1.63. Select `/stage/Roads`, press **Enter** in Solaris, then **F6**.
-
-- Draw roads, highways, ramps and railways in the 3D view. The deck, piers and bridge structure follow the mouse, with length, grade and height at the cursor.
-- Set the height with **Page Up / Down** or the arrow on a point. Type a number for an exact length.
-- Choose girder, arch, truss, suspension or cable-stayed for each stretch. Move piers by hand.
-- Place an interchange, then move, raise and turn it as one. [Guide](docs/REFERENCE.md#roads-bridges-and-railways-in-163)
-
-The [1.57 roadways demo](h22/Streets/metropolaris_roadways_v001.hip) keeps City 1.57 and its **Infrastructure** panel.
-
-### Also available since 1.56
-
-- **Buildings respect the roads.** Deployed Library assets stay inside their lots, even when Footprint Cover stretches them. Lots that a road runs into shrink to clear it, or are left out.
-- **Partial kits work.** The Manhattan Live scene cooks with any of the three KitBash kits. A missing model draws the closest local model of the same type, never a procedural box.
-- City and Building 1.56 require **Houdini 22**. Building generation is unchanged. Older nodes keep their saved versions.
-
-### Also available since 1.55
-
-**[Plan / Layout](docs/REFERENCE.md#plan-155)** now has seven tools. Select City 1.58 in Solaris, press **Enter** over the viewport and click a tool. Press **F6** to use the keys below.
-
-| Q | W | E | R | T | Y | U |
-|---|---|---|---|---|---|---|
-| Inspect / Select | Zoning | Roads | Buildings | Place | Demolish | Railways |
-
-- Drag across buildings to select a group. **Shift** adds and **Ctrl** subtracts. Edit properties, copy and paste a look, replace a model or lock the selection.
-- In **Zoning → Develop**, set occupancy, coverage, subdivision and floor limits without changing the zone. **Randomize** adds repeatable variation. Restore procedural development to remove the local rules.
-- City and Building 1.55 require **Houdini 22**. Building generation is unchanged. Older nodes keep their saved versions. Try the new tools on a copy of your scene.
-
-### Also available since 1.54
-
-**[Animated crowd characters](docs/CROWDS.md)** are available in City 1.54 for **Houdini 22 only**. Select **Crowds → Ambient** or **Intelligent** to start with Houdini's built-in Electra. Use **Pull Agents** in the parameters or Crowds HUD to choose your own rigged USD characters from the Asset Library or Solaris Asset Gallery.
-
-- **Lightweight Character Proxies** shows animated silhouettes and sampled clothing colors in Solaris **Proxy** purpose. Toggle **Lite Proxy** in the HUD to switch back to generic figures without rerunning the simulation.
-- Use **Render** purpose for the full meshes. The adapter reads idle and walk clips and can generate motion for compatible humanoid rigs. **Relaxed Street Arms** is optional.
-- The 1.54 release included City and Building 1.54. Existing demos retain their saved versions. Update a copy of a scene to try the new controls. No private characters, galleries or baked animations are bundled.
-
-### Also available since 1.51
-
-**[Whole City crowds](docs/CROWDS.md#populate-the-whole-city-151)** fill every sidewalk without brushing. Open **Crowds** and choose **Population → Whole City**, or press **Populate City** in the Crowds HUD (**Enter**, **F6**, **C**).
-
-- **Crowd Density** is pedestrians per 100 m of sidewalk. District and building height weight where they walk, so downtown is busier than industrial edges. Time of Day scales the count, and raising the density keeps everyone already placed.
-- Crowd cooks are about three times faster: 24,600 pedestrians over 82 km of sidewalk cook in about 10 s (Ambient). Population Target and painted zones work as before.
-
-### Also available since 1.50
-
-**[Zoning Mode](docs/REFERENCE.md#zoning-mode-in-150)** lets you paint generated parcels directly in Solaris. Select City 1.50 and press **Enter** in the viewer. Click **Plan / Layout → Zoning** or press **F6**, then **W**.
-
-- Choose a color and brush over the map, outline a region or select a whole block. **Shift** adds parcels and **Ctrl** subtracts them. Locked and individually edited parcels stay protected.
-- Preview a replacement or percentage mix in 2D Blueprint, 2.5D Planning or 3D City. Use **Apply** for one undoable change. **Erase** reveals the previous zoning.
-- Define custom zones with a building selection, height, footprint and density. Planning colors leave render materials unchanged.
-
-### Also available since 1.49
-
-- **Advanced City Plan** repairs imported roads, divides oversized blocks and automatically places downtown, commercial, residential, industrial and park districts. [Adjust the layout](docs/REFERENCE.md#advanced-city-plan-in-149) before deploying assets.
-- **Street Trees** picked with Pull Assets now use the same uniform sizing as deployed trees. Reset any manual per-axis correction you added for this issue.
-- **Generated parks** now use the same textured grass as drawn vegetation areas in Karma. Adjust **Vegetation → Lawn** for both. Zone Plan keeps district colors.
-
-### Also available since 1.48
-
-- Load a GeoJSON map in **Plan** and choose **OSM Adaptation → Full City Plan** to connect streets and regenerate parcels. **Connect Roads** opens the Roads tool to join them by hand.
-- On level GIS maps, **Automatic** now builds detailed sidewalks across the whole import. Use **Proxy** in Solaris for layout and **Render** in Karma for beveled slabs, curbs and hardware.
-- Choose **Pull Assets** per Key Zone or Vegetation layer, under **Dressing → Scatter Layer Assets**, or in **Crowds**. Multiple models can share a layer. Clearing and applying restores its defaults.
-
-[Controls and limitations](docs/REFERENCE.md#map-and-scatter-controls-in-148) · [Release history](docs/CHANGELOG.md)
-
-## Manhattan Live · Houdini 22
-
-For the aerial shot, open [Manhattan Live v007](h22/Manhattan/Aerial/README.md). For the street benchmark, [open v004](h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip) after installing the release. Choose **/World/Cameras/Fifth_34th** in Solaris and play frames **1–240**. For a view from the curb, switch to **/World/Cameras/Crosswalk**. [Shot setup and performance](docs/MANHATTAN.md)
-
-The existing v004 scene retains City 1.46. Create a 1.58 City to try the new features. The scene uses 19,165 buildings, 718 drivers and 920 pedestrians. All six sections use the amber HUD. The City node generates the sidewalks. Use **Plan & Layout → Roads / Streets → Sidewalk Detail** to move the focus area or extend it to the whole city. Use **Proxy** in the viewport and **Render** in Karma for beveled paving, tactile panels and grates.
-
-## Earlier shortcuts in v1.50
-
-Select a v1.50 City node and press Enter over the Solaris viewport. Press **F6** or click **Edit Mode** once.
-Use **J** for Traffic or **C** for Crowds. **Esc** cancels a draft first, then exits Edit Mode. Press **Shift+F9** to show or hide the HUD.
-[Full shortcut list](docs/REFERENCE.md#interactive-shortcuts-in-150)
-
-## Original Manhattan case study
-
-The Battery to 120th Street, from OpenStreetMap, built with the city HDA and native Solaris nodes only (no Python LOP in the scene).
-
-| | |
-|---|---|
-| Buildings | 21,263, every one visible, 0 placeholders |
-| Landmarks | 7 at their real sites (Empire State Building at 431 m, Grand Central, Madison Square Garden, the Met, ...) |
-| Park trees | 93,315 |
-| Render, from the aerial camera | 865 M triangles instead of 9,649 M for the full models, the kit's textures still show |
-| Viewport | 2.5 M triangles for the buildings (the full kit would be 24.7 M) |
-| Cook | about 30 s once the level-of-detail files exist; 9 to 14 s for a massing or street edit |
-
-- **Run it without the kit:** [`h22/Manhattan/Overview/metropolaris_manhattan.hip`](h22/Manhattan/Overview/metropolaris_manhattan.hip) is the same plan and the same
-  districts with the 36 generated pre-war buildings in [`buildings/manhattan`](buildings/manhattan): 21,263 buildings,
-  1.4 M viewport triangles.
-- **The method and the measurements:** [docs/MANHATTAN_CASE_STUDY.md](docs/MANHATTAN_CASE_STUDY.md).
-- **Build it yourself, step by step** (plan from OpenStreetMap, the kit as a tagged library, the scene): [docs/MANHATTAN.md](docs/MANHATTAN.md).
-
-## What is inside
-
-- **Metropolaris City** (`metropolaris::city::1.64`, Solaris LOP): a tiled USD city from a street pattern, drawn curves, a
-  GeoJSON file or a Blueprint. Terrain, zoning, parcels, buildings, street dressing, utilities, lookdev, atmosphere, camera
-  culling and level of detail, versioned publishes.
-- **Metropolaris Building** (`metropolaris::building::1.64`, SOP): a detailed building from native SOP nodes and one VEX
-  wrangle, exported as a USD model for the city's Asset Library.
-
-Highlights of version 1.50
-
-- **Crowds** adds a pedestrian section and a dedicated viewport HUD. Press **C** in Edit Mode to change the population, paint local demand and inspect walking routes. Intelligent mode checks signals and vehicle paths at crossings.
-- Open the [Houdini 22 crowd demo](h22/Traffic_Crowds/metropolaris_crowds_v003.hip) for 320 pedestrians and Standard traffic. The scene uses animated proxies. The [Crowds guide](docs/CROWDS.md) explains how to build a local Electra library and retarget your own FBX clips.
-- **Edit Mode** enables single-key viewport tools while active. Press F6 to toggle it or use the HUD button. Existing scenes retain their saved asset version.
-- **Street surfaces** add lane-aware tyre tracks, cracked paint, oil stains and reflective puddles. Use Dressing to adjust the finish or supply a scanned asphalt folder. Parallel parking marks follow the 6.5 m vehicle spacing.
-- **Detailed sidewalks** in the [Houdini 22 streets demo](h22/Streets/metropolaris_streets_v003.hip) add beveled slabs, segmented curbs, tactile panels, covers and grates. Every new City includes the planner and procedural materials. In 1.58 choose Plan & Layout → Plan → Street Defaults & Paving → Sidewalk Detail. Earlier releases use Roads / Streets. [Street controls and layout changes](docs/REFERENCE.md#streets-in-141)
-
-- **Traffic** adds native Off, Lite and Standard modes. Open Traffic in the parameter pane or press J in Edit Mode. Lite follows connected lanes. Standard adds following distances, queues at red lights, acceleration, braking and merge reservations. Existing vehicle placements supply the IDs and Library prototypes. Parked cars stay at the curb.
-- **Street dimensions** follow the travel and parking lanes. A default residential street is 11 m wide, with two 3.25 m moving lanes and a 2.25 m parking strip on either side. A primary street is 13 m wide with four moving lanes. Explicit widths take precedence. Wider streets affect setbacks when an old plan is regenerated with 1.40.
-- **Shot playback** uses shared USD PointInstancers and sampled transforms. Set the shot frames, cruise speed, route seed and signal phase in Traffic. A Shot Cache Folder enables disk reuse. Standard starts from the existing scatter and holds its endpoint poses outside the shot range. Open the 12-second example in [the traffic demo](h22/Traffic_Crowds/metropolaris_traffic_v003.hip).
-- **Key Zones**: a place you dress at high detail. Pick the area (polygon, freehand, exclusion holes, paint masks), give it layers of Library assets
-  or flat decals (paint, stains, cracks) on a target surface (sidewalk, road, curb, facade, rooftop, entrance, terrain, intersection, railway) in a
-  mode (scatter, surface, brush, mask, line); zones overlap by Add, Replace or Exclude and a higher Priority wins. Save Zone, templates and camera rules.
-- **Section HUDs**: a switch (Plan / Layout, Key Zones, Vegetation, Atmosphere, Traffic) sits on top of the viewport in every tool. Key Zones and Vegetation
-  have their own tool bar, inspector and library picker; Atmosphere shows the Emitter tool for now. The Plan rail no
-  longer lists Emitter, Vegetation and Key Zone (keys D, G and K still work).
-
-- **Park groups**: select parks (in the list or with Shift+click in the viewport), press Scatter Selected and they become a named group with its own
-  scatter layers; only grouped parks scatter. Remove a group on its own, Promote To Template and Apply Template copy a group to other parks, and
-  Master Park scatters every park that is in no group. The parameter pane is three collapsible sections (Plan & Layout, Vegetation & Parks,
-  Lookdev & Atmosphere), and the lawn can be mixed from two scanned surface folders.
-
-- **Vegetation**: a Vegetation tab with named Plantings (layered scatter of trees, understory, shrubs, flowers, grass, rocks and hedges) for
-  parks and any green area you draw, a Vegetation tool in the Interactive Mode (key G), and a realistic grass texture on every lawn by default.
-
-- **Inspect and Deploy anything**: Inspect shows the full card of any building, street asset or plant (district, Asset Library category and type,
-  asset, AOV ids). Drag a Library asset onto a street item or a plant to swap just that one.
-
-- **OSM Terminal**: Get Map From OpenStreetMap is now a terminal: search a place, select with Box, Polygon, Lasso, Brush, Paint, Erase, Districts,
-  Admin Areas or Real City, choose the layers and download only what lies inside the selection.
-
-- **Shores, bridges and interchanges**: draw a coast (Points, Freehand, Bezier, Grid Snap) with a sand beach, or an island ringed by sea; draw bridges and
-  multi-level highway interchanges, in the Blueprint and in the viewport. **Demolish** takes any building or street asset, and the street paint now shows in the viewport.
-
-- **Railways, a proper publish and full AOVs**: a Railway tool in the Interactive Mode (key F) draws two-rail track on a ballast bed, and buildings keep clear of it like roads. A Blueprint publish copies the models, proxies and textures into the version with relative paths: viewport proxies in Solaris, full models in a Karma render. The render product carries building, district, category and type ID planes, Cryptomatte layers, and lighting AOVs (direct and indirect diffuse and specular, transmission, emission, sun and sky groups, albedo, depth, N, P).
-
-- **Textured streets and a new HUD**: lane lines, stop lines, crosswalks and arrows are painted by the road material over baked textures (no marking geometry);
-  the Interactive Mode has one heads-up display with a tool rail and the keys Q W E R T Y U I O P A S D.
-
-- **Blueprint**: plan a city on a map, buildings first: boundary, districts, roads, lakes and parks, buildings, cameras, assets, publish.
-  A converted city is a full Blueprint (add boundaries and fill, cut parts out), roads can be drawn freehand or as Bezier curves, and the
-  window has five colour styles.
-- **Interactive Mode**: draw roads, paint districts and density, stamp buildings, edit a building, all in the viewport.
-- **Density and Variation**: Density from 0 to 3 for the whole city and per district; random or fixed heights per district;
-  turned buildings that stay inside their lot; scale and rotation variation for trees, furniture, vehicles, people and lights.
-- **Asset Library**: your USD buildings with one category and one type each, deployed onto the city with *Match* or *Refill*, or dragged onto a building.
-- **Map window**: search a place, drag a rectangle (up to 25 km a side, with a Detail Area for big maps), get its streets, buildings, parks and water from OpenStreetMap.
-- **Lookdev and Atmosphere**: day, dusk, night, haze, clay and a zone plan; volumetric smog, fog and clouds; a master switch to use your own lights.
-- **Light to use**: level of detail by size on screen, viewport proxies, merged instancers, tile caches.
-
-Every tab, tool and parameter is in [docs/REFERENCE.md](docs/REFERENCE.md); what each release added is in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+Set **KitBash Root** to your own licensed kits and every lot takes the model of the picture at the top.
+[Setup, cameras and controls](h22/Manhattan/Midtown/README.md) · [How Manhattan was built and measured](docs/MANHATTAN_CASE_STUDY.md) · [Build it yourself](docs/MANHATTAN.md)
 
 ## Install
 
-Requires Houdini 22. Tested with Houdini 22.0.368. The installer and updater target Houdini 22.x.
+Requires Houdini 22. Tested with Houdini 22.0.368.
 
-**From a clone** (the Update button then pulls with git):
+**From a clone** (this has City 1.64, the version in the pictures):
 
 ```powershell
 git clone https://github.com/abdulkarimnoah01/Metropolaris.git
@@ -240,29 +179,42 @@ $p = "$env:USERPROFILE\Documents\houdini22.0\packages"; New-Item -Force -ItemTyp
 '{"hpath": "' + ((Get-Location).Path -replace '\\','/') + '"}' | Set-Content "$p\metropolaris.json"
 ```
 
-This puts the repository on Houdini's path, so `otls/` loads.
+This puts the repository on Houdini's path, so `otls/` loads. The Update button then pulls with git.
 
-**From a release:** unpack `Metropolaris-<version>.zip` from the Releases page and run *Install Metropolaris.cmd*. It writes the same
-kind of package and adds a **Metropolaris** menu.
+**From a release:** unpack `Metropolaris-<version>.zip` from the Releases page and run *Install Metropolaris.cmd*. It writes the
+same kind of package and adds a **Metropolaris** menu.
 
-Restart Houdini, open a Solaris network, press Tab and type *Metropolaris*.
+Restart Houdini, open a Solaris network, press **Tab** and type *Metropolaris*.
 
-## Try it
+City 1.63 and 1.64 are development builds. The last released version is 1.62. Saved scenes keep the version they were made with.
 
-Open any scene in [`h22/`](h22) (Houdini 22). Select `/stage/Metropolaris` and open its tabs. Start with:
+## Demo scenes
 
 | Scene | What it shows |
 |---|---|
-| [`metropolaris_manhattan_live_v017.hip`](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) | Midtown from the air in low sun, with the 1.64 water |
-| [`metropolaris_manhattan_live_v004.hip`](h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip) | Midtown street benchmark with moving traffic, crowds and paving |
-| [`metropolaris_manhattan.hip`](h22/Manhattan/Overview/metropolaris_manhattan.hip) | lower and mid Manhattan, 21,263 buildings |
-| [`metropolaris_variation.hip`](h22/Plan/metropolaris_variation.hip) | Density above 1, random skyscraper heights, turned blocks, varied trees, ads at 0.6, dusk |
-| [`metropolaris_blueprint.hip`](h22/Plan/metropolaris_blueprint.hip) | a master plan drawn on the Blueprint map |
-| [`metropolaris_atmosphere.hip`](h22/Look_Publish/metropolaris_atmosphere.hip) | industrial smog at dusk, an animated shot |
+| [Manhattan Live v017](h22/Manhattan/Midtown/metropolaris_manhattan_live_v017.hip) | Midtown from the air in low sun, with the 1.64 water |
+| [Roads tool](h22/Streets/metropolaris_road_tool_v001.hip) | bridges, ramps and an interchange to edit, City 1.63 |
+| [Manhattan Live v004](h22/Manhattan/Live/metropolaris_manhattan_live_v004.hip) | a street in Midtown with moving traffic, crowds and paving |
+| [Manhattan overview](h22/Manhattan/Overview/metropolaris_manhattan.hip) | lower and mid Manhattan, 21,263 buildings, all generated |
+| [Crowds](h22/Traffic_Crowds/metropolaris_crowds_v003.hip) | 320 pedestrians with Standard traffic |
+| [Render & Sample](h22/Look_Publish/metropolaris_render_v001.hip) | cameras, sampling, building IDs, Cryptomatte and light groups |
+| [Blueprint](h22/Plan/metropolaris_blueprint.hip) | a master plan drawn on the map |
+| [Atmosphere](h22/Look_Publish/metropolaris_atmosphere.hip) | industrial smog at dusk, an animated shot |
 
-The scenes are listed in [h22/README.md](h22/README.md).
+All scenes, by topic: [h22/README.md](h22/README.md).
 
-## Repository layout
+## Documentation
+
+| | |
+|---|---|
+| [Reference](docs/REFERENCE.md) | every section, tool and parameter |
+| [Crowds](docs/CROWDS.md) · [Night Mode](docs/NIGHT_MODE.md) · [Manhattan](docs/MANHATTAN.md) | guides |
+| [Version history](docs/CHANGELOG.md) | what each version added |
+| [Map file format](docs/SCHEMA.md) | the GeoJSON the city reads |
+| [Handoff](docs/HANDOFF.md) · [Decisions](docs/DECISIONS.md) · [Status](docs/STATUS.md) | for developers |
+
+<details>
+<summary><b>Repository layout and building from source</b></summary>
 
 ```
 otls/            Houdini 22 City and Building HDAs, every released version (released files never change) and the builds in development
@@ -285,15 +237,15 @@ VERSION          the version in development
 
 Generated output (`release/`, `cache/`, `usd/`, `renders/`, `backup/`) stays local and is ignored by Git.
 
-## Build from source
-
 Edit `src/` and run `hython tools/build_metropolaris.py` and `hython tools/build_building.py`; never edit an HDA by hand
-(see [docs/REFERENCE.md](docs/REFERENCE.md#build-from-source)). Non-obvious findings are in [docs/DECISIONS.md](docs/DECISIONS.md).
+(see [Build from source](docs/REFERENCE.md#build-from-source)).
+
+</details>
 
 ## Credits and data
 
 - Street, park, water and building data in `fixtures/` comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, ODbL.
-- The KitBash3D Manhattan kit seen in the picture is a paid product of KitBash3D and is not part of this repository.
+- The KitBash3D kits seen in the pictures are paid products of KitBash3D and are not part of this repository.
 - Houdini, Solaris and Karma are products of SideFX; this project needs a Houdini license.
 
 ## License
