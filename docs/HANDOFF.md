@@ -362,7 +362,7 @@ Other source files and the HDA section each becomes:
 | `src/blueprint_panel.py` | `BlueprintPanel.py` | The floating Blueprint window (steps Boundary ... Publish). |
 | `src/legend_overlay.py` | `LegendOverlay.py` | The colour legend drawn in the Scene Viewer. |
 | `src/hda_update.py` | `update.py` (both HDAs) | The Update button and the Metropolaris menu. |
-| `src/building_layout.vex` | inside the building SOP | The building's layout wrangle. |
+| `src/building_layout.vex` | inside the building SOP | The building's layout wrangle. See the [building generator handoff](handoff/BUILDING_GENERATOR.md). |
 | `tools/build_metropolaris.py` | everything else | Builds the HDA: parameter interface (helpers `flt`, `menu`, `folder`, `group`, `layer`, `hide_unless`...), the internal network, callbacks, sections, the demo plan. |
 
 ### Parameter classes (the most important rule set)

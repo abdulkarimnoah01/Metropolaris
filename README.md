@@ -205,7 +205,7 @@ All scenes, by topic: [h22/README.md](h22/README.md).
 | | |
 |---|---|
 | [Reference](docs/REFERENCE.md) | every section, tool and parameter |
-| [Crowds](docs/CROWDS.md) · [Night Mode](docs/NIGHT_MODE.md) · [Manhattan](docs/MANHATTAN.md) | guides |
+| [Crowds](docs/CROWDS.md) · [Night Mode](docs/NIGHT_MODE.md) · [Manhattan](docs/MANHATTAN.md) · [Building generator](docs/handoff/BUILDING_GENERATOR.md) | guides |
 | [Version history](docs/CHANGELOG.md) | what each version added |
 | [Map file format](docs/SCHEMA.md) | the GeoJSON the city reads |
 | [Handoff](docs/HANDOFF.md) · [Decisions](docs/DECISIONS.md) · [Status](docs/STATUS.md) | for developers |

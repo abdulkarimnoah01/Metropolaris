@@ -1177,7 +1177,7 @@ Limits:
 
 ## Building generator (SOP)
 
-`otls/metropolaris_building_1.3.hda` (**Metropolaris Building**, SOP context) generates one detailed building from
+`otls/metropolaris_building_<version>.hda` (**Metropolaris Building**, SOP context, [handoff](handoff/BUILDING_GENERATOR.md)) generates one detailed building from
 native SOP nodes only: no Python SOP and no Python module. It is built from Grid, Reverse, PolyExtrude, Box, Tube,
 Name, Merge, Switch, Copy to Points and Match Size nodes, plus one layout wrangle (`src/building_layout.vex`) that
 puts a point per module.
@@ -1213,7 +1213,7 @@ To use the buildings in a city:
 3. Each lot gets the variant that fits it best.
 
 ```
-hython tools/build_building.py       # -> otls/metropolaris_building_1.33.hda
+hython tools/build_building.py       # -> otls/metropolaris_building_<version>.hda
 ```
 
 ## Install and update
