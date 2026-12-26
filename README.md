@@ -20,29 +20,28 @@ a real map, then draw roads, districts and water straight in the viewport. The r
 
 The same city from the same camera, in three stages. It uses only the generated buildings in this repository.
 
-| 1. Plan | 2. Deploy | 3. Render |
-|---|---|---|
-| ![Coloured district blocks in the viewport](docs/images/ui/city_1_plan.webp) | ![The same blocks replaced by building models](docs/images/ui/city_2_deploy.webp) | ![The same city rendered in Karma with facades, sun and water](docs/images/ui/city_3_render.webp) |
-| Streets, lots and districts. Each colour is a district. | Your building models take the lots that suit them. The viewport shows light proxies. | Full models, materials, sun, street lamps, traffic and water in Karma. |
+| 1. Plan | 2. Deploy |
+|---|---|
+| ![Coloured district blocks in the viewport](docs/images/ui/city_1_plan.webp) | ![The same blocks replaced by building models](docs/images/ui/city_2_deploy.webp) |
+| Streets, lots and districts. Each colour is a district. | Your building models take the lots that suit them. The viewport shows light proxies. |
+
+**3. Render:** full models, materials, sun, street lamps, traffic and water in Karma.
+
+![The same city rendered in Karma with facades, sun and water](docs/images/ui/city_3_render.webp)
+
+The whole workflow, with the key of each tool:
 
 ```mermaid
-flowchart LR
-    subgraph IN["What you give it"]
-        A["Street grid<br/>(built in)"]
-        B["OpenStreetMap area<br/>or GeoJSON"]
-        C["Your curves<br/>or a Blueprint"]
-        D["Your USD models<br/>(Asset Library)"]
-    end
-    subgraph NODE["Metropolaris City node"]
-        E["Plan<br/>streets, lots, districts"] --> F["Shape<br/>roads, zoning, water, parks"]
-        F --> G["Deploy<br/>models on the lots"]
-        G --> H["Life<br/>traffic, crowds, dressing"]
-        H --> I["Look<br/>sun, lamps, night, haze"]
-    end
-    A --> E
-    B --> E
-    C --> E
-    D --> G
+flowchart TB
+    A["Street grid (built in)"] --> E
+    B["OpenStreetMap or GeoJSON"] --> E
+    C["Your curves or a Blueprint"] --> E
+    E["<b>1. Plan</b><br/>streets, lots, districts"]
+    E --> F["<b>2. Shape</b><br/>zoning W, roads E, water B, parks G"]
+    F --> G["<b>3. Deploy</b><br/>building models on the lots"]
+    D["Your USD models<br/>in the Asset Library"] --> G
+    G --> H["<b>4. Life</b><br/>traffic J, crowds C, key zones K"]
+    H --> I["<b>5. Look</b><br/>sun, lamps, night L, atmosphere D"]
     I --> J["Karma render<br/>with AOVs and Cryptomatte"]
     I --> K["Published USD city<br/>one payload per tile"]
 ```
