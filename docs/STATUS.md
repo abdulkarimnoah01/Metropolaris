@@ -3,6 +3,7 @@
 Keep this file under 60 lines. Update it when a version is released or work starts or stops.
 
 ## Versions
+- **1.65** [Water](REFERENCE.md#water-in-164), [one Roads tool](REFERENCE.md#roads-bridges-and-railways-in-163) and steady districts. Published as `v1.65` at `259b27c`; it includes 1.63 and 1.64. All 26 H22 suites passed (HYTHON). The verified GitHub download cooked 28 lots after installation. Water stills in Karma XPU. The 1.64 HUD was driven by script in a live viewer; no live GUI check of 1.65, no hand test of the Water tools. The next change to City goes into 1.66.
 - **1.62** [Night Pull Assets and experimental surface GSplats](NIGHT_MODE.md). Published as `v1.62` at `1f27965`. All 21 H22 suites passed. The verified GitHub download cooked 28 lots after installation. Private Live v014 preserves all 23,143 transforms from v013. Night v004 verified in Karma XPU. Both HIPs reload with cache fallback. No live GUI check.
 - **1.61** was a local milestone. Its Night Mode work is included in 1.62.
 - City 1.61 includes [Night Mode](NIGHT_MODE.md) in Lookdev. Both HDAs built. All 20 public suites passed. Private 42-building XPU study verified. Live GUI brush check pending.
@@ -16,10 +17,6 @@ Keep this file under 60 lines. Update it when a version is released or work star
   Keep workstation paths in local notes.
 
 ## In progress
-- City 1.65: drawn roads no longer move automatic districts or the skyline, or cut the parcels along the street they join anew (`src/metropolaris.py`, `tests/validate_road_districts.py`). City and Building 1.65 are built and on `main`, not released; the next change to City goes into 1.66. All 26 suites pass (HYTHON). No live GUI check. · 2026-12-26
-- City 1.64 [Water section](REFERENCE.md#water-in-164): built, not released. All 25 suites pass (HYTHON). Stills in Karma XPU. The HUD opens and draws in a live Houdini 22 viewer (GUI, driven by script); no hand test with the mouse yet. [Manhattan Live v017](../h22/Manhattan/Midtown/README.md) uses it. `otls/` holds the 1.63 and 1.64 development builds for the demos. ? 2026-12-26
-- City 1.63 performance and 3D Roads tool ([design](superpowers/specs/2026-12-22-road-tool-1.63-design.md)): on `main`, not released. All 24 suites pass. Drawing, height, length, snapping, bridges, railway and interchange groups checked in Houdini 22 (VK viewer); the demo rendered in Karma XPU. Ctrl wheel not checked by hand. Road edit on Manhattan 20 s, target was 10 s. · 2026-12-22
-- City 1.63: corner pieces lost at paving cells are fixed. `otls/metropolaris_city_1.63.hda` is rebuilt with the fix; all 24 suites pass on it (HYTHON). No live GUI check. · 2026-12-25
 
 ## Open items
 - Surface GSplats remain opt-in. On the private close-up, three matched XPU runs gave median 33.85 s hybrid vs 32.57 s mesh while the aerial built. Trained MCMC splats, full aerial rendering and the 4K motion study remain unverified.

@@ -3,6 +3,13 @@
 Per-release and development notes, newest first, moved out of HANDOFF.md on 16 December 2026. Add each new
 release here as one short entry: commit, tag, suites, package counts and GUI or Karma status.
 
+## Release 1.65 · Water, one Roads tool and steady districts · Houdini 22
+
+Published 26 December 2026 at `259b27c`, tag `v1.65`, the first release in the `Metropolaris` repository. It includes the 1.63 and
+1.64 work. The ZIP contains 392 project files and 459 entries. Its downloaded SHA-256 matched the build. A fresh Houdini 22.0.368
+hython process cooked 28 lots from the installed City HDA. All 26 H22 hython suites passed. Not run: a live GUI check of 1.65.
+City 1.62 and older read deleted repositories, so they need the zip installed by hand once.
+
 ## Release 1.62 · Night Mode and experimental Hybrid GSplats · Houdini 22
 
 Published 22 December 2026 at `1f27965`. The ZIP contains 359 project files and 423 entries. Its downloaded SHA-256 matched the build. A fresh Houdini 22.0.368 hython process cooked 28 lots from the installed City HDA.
