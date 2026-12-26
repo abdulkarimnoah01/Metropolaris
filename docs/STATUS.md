@@ -12,16 +12,16 @@ Keep this file under 60 lines. Update it when a version is released or work star
 - v009 keeps the bounded dusk setup. Avoid full-light v008 for editing after a reported GPU timeout. Live viewport retest pending.
 
 ## Paths
-- Code trunk is the root of this checkout on `main` (repo `Metropolaris`; the owner's folder is still `metropolaris-city`). Find it with `git rev-parse --show-toplevel`.
-- Private master is the separate Metropolaris workspace for production scenes, licensed demos and old HDAs.
-  Keep workstation paths in local notes.
+- Code trunk is the root of this checkout on `main` (repo and folder `Metropolaris`). Find it with `git rev-parse --show-toplevel`.
+- Private production scenes are in `h22/Manhattan/Night/` (ignored by Git). Old HDAs, scenes, releases and history are in the
+  sibling folder `Metropolaris_archive`. Keep workstation paths in local notes.
 
 ## In progress
 
 ## Open items
 - Surface GSplats remain opt-in. On the private close-up, three matched XPU runs gave median 33.85 s hybrid vs 32.57 s mesh while the aerial built. Trained MCMC splats, full aerial rendering and the 4K motion study remain unverified.
-- Bring the full City suite (`validate_metropolaris.py`, at 1.46 in the private master) up to date with 1.58:
+- Bring the full City suite (`validate_metropolaris.py`, at 1.46 in `Metropolaris_archive`) up to date with 1.58:
   with `METROPOLARIS_TEST_SLOW=2` it stops at line 472, "ground pad not colour coded" (regression or intended).
 
 ## Known issues
-- Release only from this checkout (`tools/release.py`); the private master cannot build a package.
+- Release only from this checkout (`tools/release.py`); the archive cannot build a package.

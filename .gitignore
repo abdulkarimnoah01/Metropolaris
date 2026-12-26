@@ -38,3 +38,5 @@ galleries/
 /h22/**/metropolaris_signals_v001.hip
 # Scratch scene tools/build_metropolaris.py writes on every build.
 /metropolaris_demo_v003.hip
+# Private production scenes: they stay on the owner's PC
+/h22/Manhattan/Night/

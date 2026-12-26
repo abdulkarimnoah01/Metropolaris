@@ -19,13 +19,14 @@ Read [docs/STATUS.md](docs/STATUS.md) first (versions, who works where, open ite
 7. **Nothing private goes public:** no licensed models, workstation paths, caches, local settings or private scenes.
 
 ## Where to work
-- This public checkout (repo `abdulkarimnoah01/Metropolaris`, branch `main`; the owner's local folder is still named
-  `metropolaris-city`) is the only code trunk: `src/`, `otls/`, `tests/`,
+- This checkout (repo `abdulkarimnoah01/Metropolaris`, branch `main`, local folder `Metropolaris`)
+  is the only working folder: `src/`, `otls/`, `tests/`,
   `tools/`, product docs and public demos change here and nowhere else.
 - Demo scenes live in `h22/<Topic>/` (case studies such as `h22/Manhattan/` one level deeper, one folder per scene group).
   Save a new scene in the folder of its topic and list it in `h22/README.md`; `tests/validate_demo_layout.py` checks both.
-- The private master checkout holds only what cannot go public: private and production scenes, KitBash-dependent
-  demos, HDAs 1.0 to 1.32, old plans and caches. Never develop code there. Keep workstation paths out of this repo.
+- Private production scenes live in `h22/Manhattan/Night/`, which Git ignores. Never force-add that folder.
+- HDAs 1.0 to 1.32, old scenes, old releases and their history are in the sibling folder `Metropolaris_archive`. Never
+  develop there. Do not create a third Metropolaris folder. Keep workstation paths out of this repo.
 - Before starting, add a line under "In progress" in docs/STATUS.md: agent, files or area, version, date. Remove it
   when done. Never edit files another agent has claimed. Never release while another agent's work is uncommitted.
 

@@ -308,7 +308,7 @@ python tools/run_suites.py road_fit plan    # only the suites a change touches
 python tools/bump_version.py --check        # builders and suite defaults agree with VERSION
 ```
 
-The full City suite (`validate_metropolaris.py`, 11k lines) is still in the private master at 1.46 and is being
+The full City suite (`validate_metropolaris.py`, 11k lines) is in `Metropolaris_archive` at 1.46 and is being
 brought up to date separately; `validate_building.py` is here and passes on 1.58.
 
 ## 3. How the city HDA works
