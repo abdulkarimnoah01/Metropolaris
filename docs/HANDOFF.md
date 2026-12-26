@@ -373,7 +373,7 @@ The sidewalks LOP caches the layout and render mesh by road geometry, focus area
 ### Update and releases
 
 `src/hda_update.py`: an installed copy (VERSION.json) updates from
-`https://github.com/abdulkarimnoah01/Metropolaris/releases/latest/download/` from 1.64 (1.59 to 1.62: `Metropolaris_Cities`; 1.58 and older: `metropolaris-city`) (`version.json` + zip, checksum checked);
+`https://github.com/abdulkarimnoah01/Metropolaris/releases/latest/download/` from 1.64 (1.62 and older ask repositories that were deleted on 2026-12-26, so their Update button no longer works; update those from a clone) (`version.json` + zip, checksum checked);
 a git checkout pulls fast-forward only, reloads and installs new HDA files. Then it moves scene nodes to the newest
 version. `installer/install.ps1` installs to `%LOCALAPPDATA%\Metropolaris\versions\<ver>` and writes
 `packages/metropolaris.json` for each Houdini 22 / 20.5 prefs folder.

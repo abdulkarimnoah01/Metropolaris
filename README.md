@@ -180,12 +180,10 @@ $p = "$env:USERPROFILE\Documents\houdini22.0\packages"; New-Item -Force -ItemTyp
 
 This puts the repository on Houdini's path, so `otls/` loads. The Update button then pulls with git.
 
-**From a release:** unpack `Metropolaris-<version>.zip` from the Releases page and run *Install Metropolaris.cmd*. It writes the
-same kind of package and adds a **Metropolaris** menu.
-
 Restart Houdini, open a Solaris network, press **Tab** and type *Metropolaris*.
 
-City 1.63 and 1.64 are development builds. The last released version is 1.62. Saved scenes keep the version they were made with.
+City 1.63 and 1.64 are development builds, and there is no packaged download yet. Install from a clone. Saved scenes keep the
+version they were made with; `otls/` holds the released versions up to 1.62.
 
 ## Demo scenes
 
