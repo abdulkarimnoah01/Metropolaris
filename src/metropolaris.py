@@ -1141,6 +1141,34 @@ def street_plan(pattern, size_x, size_z, block_x, block_z, shape="rect", rings=3
     return out
 
 
+def _late_junctions(roads):
+    """1.65: {street id: {vertex: id of the first street there}} of the vertices where only streets drawn later (a higher
+    `rank`) meet the street. They cut it without renaming its other stretches, so blocks and lots keep their ids."""
+    if not any(g.get("rank") for g in roads):
+        return {}
+    at = {}
+    for g in roads:
+        for q in {(round(q[0], 2), round(q[2], 2)) for q in g["pts"]}:
+            at.setdefault(q, []).append((g.get("rank", 0), g["id"]))
+    late = {}
+    for q, rs in at.items():
+        rs.sort()
+        if len(rs) > 1 and rs[1][0] > rs[0][0]:  # every other street there came after this one
+            late.setdefault(rs[0][1], {})[q] = rs[1][1]
+    return late
+
+
+def _stretch_names(pts, cuts, late):
+    """The names of a street's stretches between its vertices `cuts`: their number, or "<number>x<street id>" for a
+    stretch that starts at a later street ("x" sorts after "_": min() in _blocks still picks the plain name)."""
+    names, n = [], -1
+    for i in cuts[:-1]:
+        by = late.get((round(pts[i][0], 2), round(pts[i][2], 2))) if i else None
+        n += by is None
+        names.append("%d" % n if by is None else "%dx%s" % (n, by))
+    return names
+
+
 def _blocks(roads):
     """City blocks: the faces enclosed by ground streets. roads: features with 3D pts. Returns
     [(block id, ring [(x, z)], area)] for interior faces only. Streets are split at vertices shared with
@@ -1150,17 +1178,17 @@ def _blocks(roads):
     for g in roads:
         for q in set(key(q) for q in g["pts"]):
             deg[q] = deg.get(q, 0) + 1
-    half, out = {}, {}
+    half, out, late = {}, {}, _late_junctions(roads)
     for g in roads:
         ks = [key(q) for q in g["pts"]]
         cut = [0] + [i for i in range(1, len(ks) - 1) if deg[ks[i]] > 1] + [len(ks) - 1]
-        for n, (i, j) in enumerate(zip(cut, cut[1:])):
+        for n, i, j in zip(_stretch_names(g["pts"], cut, late.get(g["id"], {})), cut, cut[1:]):
             seg = ks[i:j + 1]
             if len(seg) < 2 or seg[0] == seg[-1] and len(seg) < 4:
                 continue
-            for hid, s in (("%s_%d_f" % (g["id"], n), seg), ("%s_%d_r" % (g["id"], n), seg[::-1])):
+            for hid, s in (("%s_%s_f" % (g["id"], n), seg), ("%s_%s_r" % (g["id"], n), seg[::-1])):
                 ang = math.atan2(s[1][1] - s[0][1], s[1][0] - s[0][0])
-                half[hid] = (s, ang)
+                half[hid] = (s, ang, (g["id"], n.split("x")[0]))
                 out.setdefault(s[0], []).append(hid)
     for v in out:
         out[v].sort(key=lambda h: half[h][1])
@@ -1169,16 +1197,21 @@ def _blocks(roads):
     for h0 in sorted(half):
         if h0 in used:
             continue
-        ring, h, ids = [], h0, []
+        segs, h, ids = [], h0, []
         for _ in range(100000):
             used.add(h)
             ids.append(h)
             s = half[h][0]
-            ring += s[:-1]
+            segs.append(s[:-1])
             lst = out[s[-1]]
             h = lst[(lst.index(twin(h)) - 1) % len(lst)]  # sharpest turn: walk the face on one side
             if h == h0:
                 break
+        # 1.65: walked backwards, a stretch cut by a later street begins at its last piece: the ring starts where it did uncut
+        k = 0
+        while h0.endswith("r") and k + 1 < len(ids) and ids[-k - 1].endswith("r") and half[ids[-k - 1]][2] == half[h0][2]:
+            k += 1
+        ring = [q for s in segs[len(segs) - k:] + segs[:len(segs) - k] for q in s]
         area = sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring))) / 2
         faces.append(("blk_" + min(ids), ring, area))
     if not faces:
@@ -3355,7 +3388,7 @@ def _place_lots(lines, bounds, blockers, P):
     wide = P["osm_wide"] if advanced else 0.
     key = (advanced, wide, tuple(P[k] for k in ("lot_frontage", "lot_depth", "lot_rows", "sidewalk", "seed_layout", "lot_method", "road_width",
                                 "parcel_fill")) + (P.get("lot_arc_ids"),),
-           tuple((g["id"], g["kind"], g["width"], g["elevated"], tuple(g["pts"])) for g in lines),
+           tuple((g["id"], g["kind"], g["width"], g["elevated"], tuple(g["pts"]), g.get("rank", 0)) for g in lines),
            tuple(map(tuple, bounds)), tuple(map(tuple, blockers)))
     if _LOT_CACHE.get("key") == key:
         return _LOT_CACHE["lots"]
@@ -3476,10 +3509,12 @@ def _place_lots(lines, bounds, blockers, P):
             for j in range(math.floor(bb[1] / cell), math.floor(bb[3] / cell) + 1):
                 blk_grid.setdefault((i, j), []).append(bb)
     # Lots are spread evenly along each span, so block corners fill instead of leaving a gap.
-    spans = []
-    for g, n, cum, s0, s1, j0, j1 in _road_spans(lines, P["sidewalk"]):
+    spans, cuts = [], {}
+    late = _late_junctions([g for g in lines if g["kind"] == "road" and not g["elevated"] and not g.get("rw")])
+    for g, n, cum, s0, s1, j0, j1 in _road_spans(lines, P["sidewalk"], cuts):
         count = int(round((s1 - s0) / front)) if s1 - s0 >= .6 * front else 0
         if count:
+            n = _stretch_names(g["pts"], cuts[g["id"]], late.get(g["id"], {}))[n].zfill(2)
             spans.append((g, n, cum, s0, (s1 - s0) / count, count))
     lots, cells = [], {}
     # row by row over all streets: every street gets its frontage first, then rows work inward
@@ -3492,7 +3527,7 @@ def _place_lots(lines, bounds, blockers, P):
                     # lot_arc_ids (1.22 re-lay): the span by where it starts along its street, not its index, so a
                     # new junction elsewhere on the street leaves these ids (and their widths) alone
                     lid = ("%s_%s%d_%d_%02d" % (g["id"], tag, row, round(s0), k) if P.get("lot_arc_ids") else
-                           "%s_%s%d_%02d_%02d" % (g["id"], tag, row, n, k))
+                           "%s_%s%d_%s_%02d" % (g["id"], tag, row, n, k))
                     q, t = _at(g["pts"], cum, s0 + (k + .5) * pitch)
                     nrm = (-t[1] * side, t[0] * side)
                     c = (q[0] + nrm[0] * off, q[1] + nrm[1] * off)
@@ -7217,7 +7252,7 @@ def authored_add_road(a, pts, cls, w=None, level=0.0, name="", kind="", ys=None)
         extra["ys"] = _road_ys(ys, len(pts))
     n = max([int(r["id"][3:]) for r in a["roads"] if r["id"][3:].isdigit()] + [0]) + 1
     rid = "ar_%03d" % n
-    a["roads"].append(dict(id=rid, cls=cls, pts=pts, **extra))
+    a["roads"].append(dict(id=rid, cls=cls, pts=pts, names=2, **extra))  # names: 1.65, joins without renaming the lots of older streets
     return rid
 
 
@@ -9454,7 +9489,8 @@ def build(stage, feats, P):
     converted = {r["rw"]["replace"] for r in A["roads"] if r.get("rw") and r["rw"].get("replace")}
     reshaped = [dict(f, elevated=bool(_num(f["props"].get("level"))) or max((y or 0.0) for _, y, _ in f["pts"]) > .5)
                 for f in feats if f["id"] in converted | {r.get("replace") for r in A["roads"]}]  # 1.65: the plan's streets as they were, for the zoning's extent
-    feats = [f for f in feats if f["id"] not in converted] + [dict(id=r["id"], rw=r.get("rw"), kind="rail" if r.get("kind") == "rail" else "road", props=_road_feat_props({"class": r["cls"]}, r),
+    rank = {r["id"]: i for i, r in enumerate(A["roads"], 1) if r.get("names") and not r.get("replace")}
+    feats = [f for f in feats if f["id"] not in converted] + [dict(id=r["id"], rank=rank.get(r["id"], 0), rw=r.get("rw"), kind="rail" if r.get("kind") == "rail" else "road", props=_road_feat_props({"class": r["cls"]}, r),
                                 src=("authored:" if r["id"] in drawn else "proposal:") + r["id"],
                                 pts=[(x, r["ys"][i] if r.get("ys") else None, z) for i, (x, z) in enumerate(r["pts"])])
                           for r in A["roads"]]  # 1.36: ys, the height of each point of a bridge or a ramp

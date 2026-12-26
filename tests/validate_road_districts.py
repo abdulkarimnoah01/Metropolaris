@@ -1,5 +1,6 @@
 """City 1.65: a hand-drawn road leaves the automatic districts and the skyline where they are (hython)."""
 import json
+import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -30,7 +31,7 @@ def cook(a=None):
 def compare(label, a, least=.9):
     """The lots the edit leaves in place keep their zone and height."""
     ix, new = cook(a)
-    same = [i for i in base if i in new and new[i][0] == base[i][0]]
+    same = [i for i in base if i in new and math.dist(new[i][0], base[i][0]) < .05]
     zones = sum(new[i][1] != base[i][1] for i in same)
     heights = sum(new[i][2] != base[i][2] for i in same)
     tall = [sum(v[1] == "skyscraper" for v in d.values()) for d in (base, new)]
@@ -66,6 +67,27 @@ compare("Roads tool highway", a, 1)
 a = m.authored_load("")
 m.authored_add_road(a, [(x1, (z0 + z1) / 2 + 30), (x1 + 620, (z0 + z1) / 2 + 30)], "primary")
 compare("street out of the edge", a)
+
+# streets out of each outer street: the blocks along it keep their names, so their parcels and lot ids stay
+for lots, least in (("parcels", 1), ("frontage", .98)):  # frontage lots stand on the street that is cut
+    n.parm("lot_method").set(lots)
+    ix, base = cook()
+    for side, line in (("south", [(115, z1), (115, z1 + 600)]), ("north", [(115, z0), (115, z0 - 600)]),
+                       ("east", [(x1, -40), (x1 + 600, -40)]), ("west", [(x0, -40), (x0 - 600, -40)])):
+        a = m.authored_load("")
+        m.authored_add_road(a, line, "primary")
+        compare(f"{lots}, street {side}", a, least)
+        m.authored_add_road(a, [(q[0] + (30 if side in ("north", "south") else 0), q[1] - (30 if side in ("east", "west") else 0)) for q in line], "primary")
+        compare(f"{lots}, two streets {side}", a, least)
+n.parm("lot_method").set("parcels")
+ix, base = cook()
+
+# a street saved before 1.65 has no `names`: it keeps renaming the blocks, because that scene's locks and overrides use those ids
+a = m.authored_load("")
+m.authored_add_road(a, [(115, z1), (115, z1 + 600)], "primary")
+a["roads"][0].pop("names")
+if not any(i.startswith("blk_grid_ew_000_7_") for i in cook(a)[1]):
+    failed.append("the ids of an older scene")
 
 # the plan's own edge street reshaped by hand still marks the plan's edge
 edge = max(ix["roads"], key=lambda r: min(p[0] for p in r[1]))

@@ -353,4 +353,5 @@
 - Real water returns 2 to 5 % of the light. Body colours above about 0.06 look like paint in daylight.
 - `hou.hipFile.load` can drop an HDA that was installed before it when the scene folder holds an older set. Install the asset again after the load.
 - A public Manhattan scene is made from the private one with `tools/make_manhattan_public.py`. It removes nodes of outside assets and rested lights, clears KitBash Root and fails on a private path.
-- 1.65 zoning measures the plan without hand-drawn roads (`zctr`, `radius`), `lo`, `hi` and `ctr` keep them for cameras and fog. A junction with a drawn street renames the block beside it, so `plan_block` zones a block by its counterpart in the plan. Lot IDs still follow the new names.
+- 1.65 zoning measures the plan without hand-drawn roads (`zctr`, `radius`), `lo`, `hi` and `ctr` keep them for cameras and fog. A junction with a drawn street renames the block beside it, so `plan_block` zones a block by its counterpart in the plan.
+- 1.65 road rows carry `names: 2`: junctions of such a street do not count in the stretch names of older streets (`_late_junctions`, `_stretch_names`). Rows without it, from older scenes, keep the old names, because locks and overrides are stored by lot ID. Street dressing IDs still follow the plain stretch number.
